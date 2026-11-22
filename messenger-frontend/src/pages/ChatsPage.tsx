@@ -27,8 +27,9 @@ export function ChatsPage() {
                     ...chat,
                     unread_msg_cnt: 0,
                 };
-
-                return [updated, ...prev.filter((c) => c.chat_id !== chat.chat_id)];
+                return prev.map((c) =>
+                    c.chat_id === chat.chat_id ? updated : c
+                );
             }
             return prev;
         });

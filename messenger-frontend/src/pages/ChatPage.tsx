@@ -17,6 +17,8 @@ type ReadQueue = {
 
 export function ChatPage() {
     const [messages, setMessages] = useState<Message[]>([]);
+    const [isLoadingMore, setIsLoadingMore] = useState(false);
+    const [hasMore, setHasMore] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [sendError, setSendError] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState(true);
@@ -33,6 +35,9 @@ export function ChatPage() {
     const readQueues = useRef(new Map<string, ReadQueue>());
     const messagesContainerRef = useRef<HTMLDivElement | null>(null);
     const [readCursors, setReadCursors] = useState<Record<string, string>>({});
+    const [initialReadMessageId, setInitialReadMessageId] = useState<string | null>(null);
+    const [isInitialPositioned, setIsInitialPositioned] = useState(false);
+    const [isLocatingInitialRead, setIsLocatingInitialRead] = useState(false);
 
     const typingTimeout = useRef<number | null>(null);
     const lastTypingSent = useRef(0);
@@ -70,6 +75,11 @@ export function ChatPage() {
         setError(null);
         setMessages([]);
         setIsLoading(false);
+        setHasMore(true);
+        setIsLoadingMore(false);
+        setInitialReadMessageId(null);
+        setIsInitialPositioned(false);
+        setIsLocatingInitialRead(false);
         if (!chatId) return;
         setIsLoading(true);
         (async () => {
@@ -87,6 +97,11 @@ export function ChatPage() {
                         }
                         return acc;
                     }, {} as Record<string, string>);
+                    const ownMember = membersList.find(
+                        (member) => member.user_id === user?.id
+                    );
+
+                    setInitialReadMessageId(ownMember?.last_read_message_id ?? null);
                     setReadCursors((prev) => {
                         const next = { ...prev };
                         let isChanged = false;
@@ -118,7 +133,7 @@ export function ChatPage() {
             isCanceled = true;
         };
 
-    }, [chatId]);
+    }, [chatId, user?.id]);
     useEffect(() => {
         setTypingUser(null);
         lastTypingSent.current = 0;
@@ -240,6 +255,7 @@ export function ChatPage() {
             !chatId ||
             messagesChatId !== chatId ||
             isLoading ||
+            isLocatingInitialRead ||
             ordered.length === 0
         ) return;
 
@@ -258,7 +274,8 @@ export function ChatPage() {
         ) {
             return;
         }
-
+        console.log("READ CURSOR:", newestVisible.id);
+        console.log("VISIBLE COUNT:", visibleMessages.size);
         queue.pendingRead = newestVisible.id;
         processReadQueue(chatId);
     }, [chatId, isLoading, messages, visibleMessages, messagesChatId]);
@@ -292,6 +309,7 @@ export function ChatPage() {
         try {
         const newMsg = await sendMessage(content, chatId);
         setMessages((prev) => [newMsg, ...prev]);
+        setInitialReadMessageId(newMsg.id);
         onMessageSent(newMsg);
         setContent('');
         lastTypingSent.current = 0;
@@ -301,19 +319,94 @@ export function ChatPage() {
         setIsSubmitting(false);
         }
     }
-    const handleMessageVisible = useCallback((messageId: string) => {
-        setVisibleMessages((prev) => {
-            if (prev.has(messageId)) return prev;
+    async function  loadMoreMessages() {
+        if (!chatId || messages.length === 0 || isLoadingMore || !hasMore) return;
+        setIsLoadingMore(true);
+        try {
+            const oldestMessage = ordered[0];
+            const olderMessages = await getMessages(chatId, limit, oldestMessage.id);
+            if(olderMessages.length == 0) {
+                setHasMore(false);
+                return;
+            }
+            if(messagesChatId && messagesChatId === chatId) setMessages((prev) => [...prev, ...olderMessages]);
+            
+        } catch (err) {
+            console.error(err);
+            setError('Ошибка при загрузке сообщений');
+        } finally {
+            setIsLoadingMore(false);
+        }
 
-            const next = new Set(prev);
-            next.add(messageId);
-            return next;
-        });
-    }, []);
+    }
+    function handleScroll() {
+        const container = messagesContainerRef.current;
+        if (!container || isLocatingInitialRead) return;
+
+        if (container.scrollTop <= 300) {
+            loadMoreMessages();
+        }
+    }
+    const handleMessageVisible = useCallback(
+        (messageId: string, isVisible: boolean) => {
+            setVisibleMessages((prev) => {
+                const next = new Set(prev);
+
+                if (isVisible) {
+                    next.add(messageId);
+                } else {
+                    next.delete(messageId);
+                }
+
+                return next;
+            });
+        },
+        []
+    );
+    useEffect(() => {
+        if(messagesChatId !== chatId || isLoading || isInitialPositioned || isLoadingMore) return;
+        if (initialReadMessageId === null) {
+            const container = messagesContainerRef.current;
+            if (container) {
+                container.scrollTop = container.scrollHeight;
+            }
+            setIsInitialPositioned(true);
+            setIsLocatingInitialRead(false);
+            return;
+        }
+        const initialMessage = messages.find((m) => m.id === initialReadMessageId)
+        if(initialMessage) {
+            const container = messagesContainerRef.current;
+            const element = container?.querySelector(
+                `[data-message-id="${initialReadMessageId}"]`
+            );
+            if(element && container) {
+                const containerRect = container.getBoundingClientRect();
+                const elementRect = element.getBoundingClientRect();
+
+                container.scrollTop += elementRect.top - containerRect.top;
+                setIsInitialPositioned(true);
+                setIsLocatingInitialRead(false);
+            }
+        } else {
+            if(!hasMore) {
+                const container = messagesContainerRef.current;
+                if (container) {
+                    container.scrollTop = container.scrollHeight;
+                }
+                setIsInitialPositioned(true);
+                setIsLocatingInitialRead(false);
+                return;
+            }
+            setIsLocatingInitialRead(true);
+            loadMoreMessages();
+        }
+    }, [messages, initialReadMessageId, isLoading, messagesChatId, chatId, isInitialPositioned, isLoadingMore, hasMore])
+
     return (
         <div style={{ display: "flex", flexDirection: "column", height: "100vh" }}>
             
-            <div ref={messagesContainerRef} style={{ flex: 1, overflowY: "auto", padding: 16, minHeight: 24 }}>
+            <div ref={messagesContainerRef} style={{ flex: 1, overflowY: "auto", padding: 16, minHeight: 24 }} onScroll={handleScroll}>
                 {isLoading && <p>Загрузка...</p>}
                 {error && <p>{error}</p>}
                 {ordered.map((m) => {

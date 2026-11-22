@@ -2,7 +2,9 @@ package handler
 
 import (
 	"chat-service/internal/delivery/http/dto"
+	customErrors "chat-service/internal/errors"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 
@@ -27,13 +29,20 @@ func (h *Handler) HandleSendMessage(w http.ResponseWriter, r *http.Request) {
 	chatIDStr := r.PathValue("id")
 	chatID, err := uuid.Parse(chatIDStr)
 	if err != nil {
-		http.Error(w, "Invalid chat_id", http.StatusBadRequest)
+		h.Logger.Warn("failed to send message", slog.String("error", err.Error()))
+		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
 
 	msg, err := h.ChatService.SendMessage(r.Context(), chatID, senderID, req.ReplyToID, req.Content)
 	if err != nil {
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		if errors.Is(err, customErrors.NotAffected) {
+			h.Logger.Error(err.Error())
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		h.Logger.Error("failed to send message", slog.String("error", err.Error()))
+		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
 

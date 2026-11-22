@@ -4,7 +4,7 @@ import type { Message } from "../api/types";
 interface MessageBubbleProps {
     message: Message;
     isOwn: boolean;
-    onVisible: (messageId: string) => void;
+    onVisible: (messageId: string, isVisible: boolean) => void;
     rootRef: RefObject<HTMLDivElement | null>;
     readBy: number;
 }
@@ -26,10 +26,10 @@ export function MessageBubble({
 
         const observer = new IntersectionObserver(
             ([entry]) => {
-                if (entry.isIntersecting) {
-                    onVisible(message.id);
-                    observer.disconnect();
-                }
+                onVisible(
+                    message.id,
+                    entry.isIntersecting && entry.intersectionRatio >= 0.5
+                );
             },
             {
                 root: rootRef.current,
@@ -40,11 +40,12 @@ export function MessageBubble({
         observer.observe(element);
 
         return () => observer.disconnect();
-    }, [message.id, isOwn, onVisible]);
+    }, [message.id, isOwn, onVisible, rootRef]);
 
     return (
         <div
             ref={bubbleRef}
+            data-message-id={message.id}
             style={{
                 textAlign: isOwn ? "right" : "left",
                 marginBottom: 15
@@ -64,7 +65,7 @@ export function MessageBubble({
                         color: readBy > 0 ? "#2697E8" : "#888",
                         fontSize: 12
                     }}>
-                        {readBy > 0 ? "✓✓" : "●"}
+                        {readBy > 0 ? "✓✓" : "✓"}
                     </span>
                 )}
         </div>

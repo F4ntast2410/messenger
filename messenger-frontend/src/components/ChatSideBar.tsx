@@ -40,8 +40,9 @@ export function ChatSideBarView({chats, setChats, isLoading, error, usersById}: 
                         ...existing,
                         last_read_message_id: msgId,
                     };
-
-                    return [updated, ...prev.filter((c) => c.chat_id !== event.chat_id)];
+                    return prev.map((c) =>
+                        c.chat_id === event.chat_id ? updated : c
+                    );
                 });
                 return;
             }

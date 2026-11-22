@@ -17,14 +17,15 @@ export function ChatListItemView({ chat, usersById, userId }: ChatListItemProps)
             {chat.msg_sender_id === userId &&
                 chat.msg_id &&
                 chat.last_read_message_id &&
-                (chat.last_read_message_id >= chat.msg_id) && (
+                (
                     <span style={{
-                        color: "#2697E8",
+                        color: (chat.last_read_message_id >= chat.msg_id) ? "#2697E8" : "#888",
                         fontSize: 12
                     }}>
-                        ✓✓
+                        {(chat.last_read_message_id >= chat.msg_id) ? "✓✓" : "✓"}
                     </span>
-                )}
+                )
+                }
             {chat.msg_sender_id && (
                 <div>
                     {usersById[chat.msg_sender_id]?.name ?? "Загрузка пользователя..."}

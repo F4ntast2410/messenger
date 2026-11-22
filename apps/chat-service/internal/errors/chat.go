@@ -13,3 +13,5 @@ var ChatNotFound = errors.New("chat not found")
 var NoPermission = errors.New("requestor does not have a permission")
 
 var NoUsersInChat = errors.New("no users in chat")
+
+var NotAffected = errors.New("row hasn't updated")
