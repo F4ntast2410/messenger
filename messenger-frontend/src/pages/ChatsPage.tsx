@@ -37,9 +37,10 @@ export function ChatsPage() {
     useEffect(() => {
         const userIDs = [
             ...new Set(
-                chats
-                    .map((chat) => chat.msg_sender_id)
-                    .filter((id): id is string => id !== null)
+                chats.flatMap((chat) => [
+                    chat.msg_sender_id,
+                    chat.other_user_id,
+                ]).filter((id): id is string => id !== null)
             ),
         ];
 

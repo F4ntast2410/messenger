@@ -22,6 +22,7 @@ func (h *Handler) HandleGetUserChats(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
+
 	chatsDTOResponse := make([]dto.ChatListItemResponse, 0, 16)
 	for _, c := range chats {
 		chatsDTOResponse = append(chatsDTOResponse, *dto.ToDTOChatList(&c))

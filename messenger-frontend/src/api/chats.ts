@@ -1,5 +1,5 @@
 import { request } from "./client";
-import type { ChatListItem, ChatMember, Message } from "./types";
+import type { ChatInviteInfo, ChatListItem, ChatMember, CreateGroupChatResponse, CreateInviteGroupChatResponse, Message } from "./types";
 
 
 
@@ -36,4 +36,28 @@ export function markMessagesAsRead(
 
 export function getChatMembers(chatId: string): Promise<ChatMember[]>{
     return request<ChatMember[]>(`/chats/${chatId}/members`);
+}
+
+export function createInviteGroupChat(title: string): Promise<CreateInviteGroupChatResponse>{
+    return request<CreateInviteGroupChatResponse>(`/chats/invite`, {
+    method: 'POST',
+    body: JSON.stringify({ title }),
+  });
+}
+
+export function joinInviteGroupChat(token: string): Promise<void>{
+    return request<void>(`/invites/${token}/join`, {
+    method: 'POST',
+  });
+}
+
+export function getChatInviteInfo(token: string): Promise<ChatInviteInfo>{
+    return request<ChatInviteInfo>(`/invites/${token}`);
+}
+
+export function createGroupChat(title: string, userIds: string[]): Promise<CreateGroupChatResponse> {
+    return request<CreateGroupChatResponse>(`/chats`, {
+        method: 'POST',
+        body: JSON.stringify({ title: title, user_ids: userIds, chat_type: "group" }),
+    });
 }

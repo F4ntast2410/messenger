@@ -31,7 +31,6 @@ type RedisConfig struct {
 	DB       int    `env:"REDIS_DB" env-default:"0"`
 }
 
-// Addr собирает host:port для redis.Options — так проще, чем городить URL
 func (r RedisConfig) Addr() string {
 	return fmt.Sprintf("%s:%s", r.Host, r.Port)
 }

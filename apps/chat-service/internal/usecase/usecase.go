@@ -4,6 +4,7 @@ import (
 	"chat-service/internal/entity"
 	"context"
 	"messenger/pkg/pubsub"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -20,16 +21,24 @@ type ChatRepository interface {
 	IsDirectChatExist(ctx context.Context, userIDs []uuid.UUID) (uuid.UUID, error)
 	GetChatType(ctx context.Context, chatID uuid.UUID) (string, error)
 	GetChatMembers(ctx context.Context, chatID uuid.UUID, requestorID uuid.UUID) ([]entity.ChatMember, error)
+	GetChatInviteInfo(ctx context.Context, chatID uuid.UUID) (*entity.ChatInviteInfo, error)
 }
 
+type RedisRepository interface {
+	SaveInviteToken(ctx context.Context, inviteToken string, chatID uuid.UUID, time_duration time.Duration) error
+	GetChatId(ctx context.Context, inviteToken string) (uuid.UUID, error)
+	DeleteInviteToken(ctx context.Context, inviteToken string) error
+}
 type ChatService struct {
-	repo ChatRepository
-	ps   *pubsub.PubSub
+	redis RedisRepository
+	repo  ChatRepository
+	ps    *pubsub.PubSub
 }
 
-func NewChatService(repo ChatRepository, ps *pubsub.PubSub) *ChatService {
+func NewChatService(repo ChatRepository, ps *pubsub.PubSub, redis RedisRepository) *ChatService {
 	return &ChatService{
-		repo: repo,
-		ps:   ps,
+		redis: redis,
+		repo:  repo,
+		ps:    ps,
 	}
 }

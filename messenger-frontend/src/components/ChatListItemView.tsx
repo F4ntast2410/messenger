@@ -12,7 +12,11 @@ export function ChatListItemView({ chat, usersById, userId }: ChatListItemProps)
     return (
         <Link to={`/chats/${chat.chat_id}`}
               style={{ display: "block", padding: 12, textDecoration: "none", color: "inherit" }}>
-            <strong>{chat.chat_title ?? "Личный чат"}</strong>
+            <strong>
+                {chat.chat_type === "direct"
+                    ? usersById[chat.other_user_id ?? ""]?.name ?? "Загрузка пользователя..."
+                    : chat.chat_title ?? "Группа"}
+            </strong>
             <div>{chat.msg_text ?? "Сообщений пока нет"}</div>
             {chat.msg_sender_id === userId &&
                 chat.msg_id &&
@@ -25,8 +29,8 @@ export function ChatListItemView({ chat, usersById, userId }: ChatListItemProps)
                         {(chat.last_read_message_id >= chat.msg_id) ? "✓✓" : "✓"}
                     </span>
                 )
-                }
-            {chat.msg_sender_id && (
+            }
+            {chat.chat_type !== "direct" && chat.msg_sender_id && (
                 <div>
                     {usersById[chat.msg_sender_id]?.name ?? "Загрузка пользователя..."}
                 </div>

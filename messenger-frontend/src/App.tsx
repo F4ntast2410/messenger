@@ -4,6 +4,7 @@ import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { ChatsPage } from './pages/ChatsPage';
 import { ChatPage } from './pages/ChatPage';
+import { InvitePage } from './pages/InvitePage';
 
 function App() {
   return (
@@ -13,8 +14,12 @@ function App() {
         <Route path="/register" element={<RegisterPage />} />
 
         <Route element={<ProtectedRoute />}>
-          <Route path="/chats" element={<ChatsPage />}>
-            <Route path=":chatId" element={<ChatPage />} />
+          <Route element={<ProtectedRoute />}>
+            <Route path="/chats" element={<ChatsPage />}>
+              <Route path=":chatId" element={<ChatPage />} />
+            </Route>
+
+            <Route path="/invite/:token" element={<InvitePage />} />
           </Route>
         </Route>
 

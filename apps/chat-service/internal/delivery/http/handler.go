@@ -9,7 +9,7 @@ import (
 )
 
 type ChatService interface {
-	JoinToChat(ctx context.Context, chatID uuid.UUID, userID uuid.UUID) error
+	JoinToChat(ctx context.Context, inviteToken string, userID uuid.UUID) error
 	CreateChat(ctx context.Context, chatType string, title *string, userID uuid.UUID, userIDs []uuid.UUID) (uuid.UUID, error)
 	SendMessage(ctx context.Context, chatID, senderID uuid.UUID, replyID *uuid.UUID, content string) (*entity.Message, error)
 	GetMessagesPaginated(ctx context.Context, chatID uuid.UUID, lastSeenID *uuid.UUID, limit int) ([]entity.Message, error)
@@ -17,6 +17,8 @@ type ChatService interface {
 	GetUsersChats(ctx context.Context, userID uuid.UUID) ([]entity.ChatSummary, error)
 	CheckChatType(ctx context.Context, chatID uuid.UUID) error
 	GetChatMembers(ctx context.Context, chatID uuid.UUID, requestorID uuid.UUID) ([]entity.ChatMember, error)
+	CreateInvite(ctx context.Context, creatorID uuid.UUID, title *string) (uuid.UUID, string, error)
+	GetChatInviteInfo(ctx context.Context, inviteToken string) (*entity.ChatInviteInfo, error)
 }
 
 type Handler struct {

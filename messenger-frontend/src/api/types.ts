@@ -18,6 +18,7 @@ export interface ChatListItem {
   unread_msg_cnt: number;
   msg_id: string | null;
   last_read_message_id: string | null;
+  other_user_id: string | null;
 }
 
 export interface SearchUserResult {
@@ -53,4 +54,16 @@ export interface MessageReadPayload {
 export interface ChatMember {
   user_id: string;
   last_read_message_id: string | null;
+}
+export interface CreateInviteGroupChatResponse {
+  chat_id: string;
+  invite_token: string;
+}
+export interface ChatInviteInfo {
+  chat_id: string;
+  title: string;
+  members_count: number;
+}
+export interface CreateGroupChatResponse {
+  chat_id: string;
 }

@@ -22,7 +22,6 @@ type RedisConfig struct {
 	DB       int    `env:"REDIS_DB" env-default:"0"`
 }
 
-// Addr собирает host:port для redis.Options — так проще, чем городить URL
 func (r RedisConfig) Addr() string {
 	return fmt.Sprintf("%s:%s", r.Host, r.Port)
 }
@@ -30,10 +29,8 @@ func (r RedisConfig) Addr() string {
 func MustLoad() *Config {
 	var cfg Config
 
-	// 1. Сначала читаем .env (если он есть)
 	_ = cleanenv.ReadConfig(".env", &cfg)
 
-	// 2. Поверх перезаписываем реальными переменными окружения из Docker/OS
 	if err := cleanenv.ReadEnv(&cfg); err != nil {
 		slog.Error("failed to load env config", slog.String("error", err.Error()))
 		panic(err)

@@ -32,23 +32,26 @@
     │   │   │   ├── errors
     │   │   │   │   └── chat.go
     │   │   │   ├── repository
-    │   │   │   │   └── postgres
-    │   │   │   │       ├── pgmodel
-    │   │   │   │       │   ├── chat.go
-    │   │   │   │       │   ├── chat_member.go
-    │   │   │   │       │   └── message.go
-    │   │   │   │       ├── repository.go
-    │   │   │   │       ├── repository_check_affected.go
-    │   │   │   │       ├── repository_check_existing.go
-    │   │   │   │       ├── repository_create_chat.go
-    │   │   │   │       ├── repository_get_chat_members.go
-    │   │   │   │       ├── repository_get_chat_members_id.go
-    │   │   │   │       ├── repository_get_chats.go
-    │   │   │   │       ├── repository_get_last_read_message.go
-    │   │   │   │       ├── repository_get_messages.go
-    │   │   │   │       ├── repository_join_to_chat.go
-    │   │   │   │       ├── repository_save_message.go
-    │   │   │   │       └── repository_update_last_read_message.go
+    │   │   │   │   ├── postgres
+    │   │   │   │   │   ├── pgmodel
+    │   │   │   │   │   │   ├── chat.go
+    │   │   │   │   │   │   ├── chat_member.go
+    │   │   │   │   │   │   └── message.go
+    │   │   │   │   │   ├── repository.go
+    │   │   │   │   │   ├── repository_check_affected.go
+    │   │   │   │   │   ├── repository_check_existing.go
+    │   │   │   │   │   ├── repository_create_chat.go
+    │   │   │   │   │   ├── repository_get_chat_members.go
+    │   │   │   │   │   ├── repository_get_chat_members_id.go
+    │   │   │   │   │   ├── repository_get_chats.go
+    │   │   │   │   │   ├── repository_get_last_read_message.go
+    │   │   │   │   │   ├── repository_get_messages.go
+    │   │   │   │   │   ├── repository_join_to_chat.go
+    │   │   │   │   │   ├── repository_save_message.go
+    │   │   │   │   │   └── repository_update_last_read_message.go
+    │   │   │   │   └── redis
+    │   │   │   │       ├── redis.go
+    │   │   │   │       └── redis_sessions.go
     │   │   │   └── usecase
     │   │   │       ├── chat_service_test.go
     │   │   │       ├── usecase.go
@@ -448,6 +451,13 @@ server {
         proxy_pass http://chat-service:8080;
     }
 
+    location /api/v1/invites {
+        auth_request /internal/auth/verify;
+        auth_request_set $user_id $upstream_http_x_user_id;
+        proxy_set_header X-User-ID $user_id;
+        proxy_pass http://chat-service:8080;
+    }
+
     location /api/v1/ws {
         # NGINX проверит сессию ДО проставления WebSocket-соединения!
         auth_request /internal/auth/verify;
@@ -644,6 +654,7 @@ import (
 	handler "chat-service/internal/delivery/http"
 	"chat-service/internal/delivery/http/middleware"
 	repository "chat-service/internal/repository/postgres"
+	cache "chat-service/internal/repository/redis"
 	"chat-service/internal/usecase"
 	"messenger/pkg/pubsub"
 
@@ -698,8 +709,9 @@ func main() {
 	ps := pubsub.New(rdb)
 
 	// 3. Сборка UseCase и HTTP Handlers
+	cache := cache.NewRedisRepository(rdb)
 	storage := repository.NewPostgresStorage(db)
-	chatService := usecase.NewChatService(storage, ps)
+	chatService := usecase.NewChatService(storage, ps, cache)
 	h := handler.NewHandler(chatService, logger)
 
 	mux := http.NewServeMux()
@@ -707,10 +719,11 @@ func main() {
 	mux.HandleFunc("POST /api/v1/chats/{id}/messages", h.HandleSendMessage)
 	mux.HandleFunc("GET /api/v1/chats/{id}/messages", h.HandleGetMessagesPaginated)
 	mux.HandleFunc("POST /api/v1/chats", h.HandleCreateChat)
-	mux.HandleFunc("POST /api/v1/chats/{id}", h.HandleJoinToChat)
+	mux.HandleFunc("POST /api/v1/invites/{token}/join", h.HandleJoinToChat)
 	mux.HandleFunc("PUT /api/v1/chats/{id}/read", h.HandleUpdateLastReadMessageID)
 	mux.HandleFunc("GET /api/v1/chats", h.HandleGetUserChats)
 	mux.HandleFunc("GET /api/v1/chats/{id}/members", h.HandleGetChatMembers)
+	mux.HandleFunc("POST /api/v1/chats/invite", h.HandleCreateInvite)
 
 	wrappedMux := middleware.Logger(mux)
 	server := &http.Server{
@@ -793,7 +806,6 @@ type RedisConfig struct {
 	DB       int    `env:"REDIS_DB" env-default:"0"`
 }
 
-// Addr собирает host:port для redis.Options — так проще, чем городить URL
 func (r RedisConfig) Addr() string {
 	return fmt.Sprintf("%s:%s", r.Host, r.Port)
 }
@@ -829,7 +841,7 @@ import (
 )
 
 type ChatService interface {
-	JoinToChat(ctx context.Context, chatID uuid.UUID, userID uuid.UUID) error
+	JoinToChat(ctx context.Context, inviteToken string, userID uuid.UUID) error
 	CreateChat(ctx context.Context, chatType string, title *string, userID uuid.UUID, userIDs []uuid.UUID) (uuid.UUID, error)
 	SendMessage(ctx context.Context, chatID, senderID uuid.UUID, replyID *uuid.UUID, content string) (*entity.Message, error)
 	GetMessagesPaginated(ctx context.Context, chatID uuid.UUID, lastSeenID *uuid.UUID, limit int) ([]entity.Message, error)
@@ -837,6 +849,7 @@ type ChatService interface {
 	GetUsersChats(ctx context.Context, userID uuid.UUID) ([]entity.ChatSummary, error)
 	CheckChatType(ctx context.Context, chatID uuid.UUID) error
 	GetChatMembers(ctx context.Context, chatID uuid.UUID, requestorID uuid.UUID) ([]entity.ChatMember, error)
+	CreateInvite(ctx context.Context, creatorID uuid.UUID, title *string) (uuid.UUID, string, error)
 }
 
 type Handler struct {
@@ -895,6 +908,30 @@ func (h *Handler) HandleCreateChat(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
+		h.Logger.Error("failed to create chat", slog.String("error", err.Error()))
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(http.StatusCreated)
+	json.NewEncoder(w).Encode(resp)
+}
+
+func (h *Handler) HandleCreateInvite(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	userIDStr := r.Header.Get("X-User-ID")
+	senderID, err := uuid.Parse(userIDStr)
+	if err != nil {
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
+	var req dto.CreateGroupChatWithInviteRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	chatID, inviteToken, err := h.ChatService.CreateInvite(r.Context(), senderID, &req.Title)
+	resp := dto.CreateGroupChatWithInviteResponse{ChatID: chatID, InviteToken: inviteToken}
+	if err != nil {
 		h.Logger.Error("failed to create chat", slog.String("error", err.Error()))
 		w.WriteHeader(http.StatusInternalServerError)
 		return
@@ -1078,8 +1115,6 @@ func (h *Handler) HandleGetUserChats(w http.ResponseWriter, r *http.Request) {
 package handler
 
 import (
-	customErrors "chat-service/internal/errors"
-	"errors"
 	"log/slog"
 	"net/http"
 
@@ -1093,28 +1128,8 @@ func (h *Handler) HandleJoinToChat(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
 		return
 	}
-	chatIDStr := r.PathValue("id")
-	chatID, err := uuid.Parse(chatIDStr)
-	if err != nil {
-		http.Error(w, "Invalid chat_id", http.StatusBadRequest)
-		return
-	}
-	if err := h.ChatService.CheckChatType(r.Context(), chatID); err != nil {
-		if errors.Is(err, customErrors.CannotJoinDirectChat) {
-			h.Logger.Error(err.Error())
-			w.WriteHeader(http.StatusBadRequest)
-			return
-		}
-		if errors.Is(err, customErrors.ChatNotFound) {
-			h.Logger.Error(err.Error())
-			w.WriteHeader(http.StatusBadRequest)
-			return
-		}
-		h.Logger.Error("failed to get chat_type", slog.String("error", err.Error()))
-		w.WriteHeader(http.StatusInternalServerError)
-		return
-	}
-	err = h.ChatService.JoinToChat(r.Context(), chatID, senderID)
+	inviteToken := r.PathValue("token")
+	err = h.ChatService.JoinToChat(r.Context(), inviteToken, senderID)
 	if err != nil {
 		h.Logger.Error("failed to join to chat", slog.String("error", err.Error()))
 		w.WriteHeader(http.StatusInternalServerError)
@@ -1134,7 +1149,9 @@ package handler
 
 import (
 	"chat-service/internal/delivery/http/dto"
+	customErrors "chat-service/internal/errors"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 
@@ -1159,13 +1176,20 @@ func (h *Handler) HandleSendMessage(w http.ResponseWriter, r *http.Request) {
 	chatIDStr := r.PathValue("id")
 	chatID, err := uuid.Parse(chatIDStr)
 	if err != nil {
-		http.Error(w, "Invalid chat_id", http.StatusBadRequest)
+		h.Logger.Warn("failed to send message", slog.String("error", err.Error()))
+		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
 
 	msg, err := h.ChatService.SendMessage(r.Context(), chatID, senderID, req.ReplyToID, req.Content)
 	if err != nil {
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		if errors.Is(err, customErrors.NotAffected) {
+			h.Logger.Error(err.Error())
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		h.Logger.Error("failed to send message", slog.String("error", err.Error()))
+		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
 
@@ -1248,6 +1272,13 @@ type CreateChatRequest struct {
 }
 type CreateChatResponse struct {
 	ChatID uuid.UUID `json:"chat_id"`
+}
+type CreateGroupChatWithInviteRequest struct {
+	Title string `json:"title"`
+}
+type CreateGroupChatWithInviteResponse struct {
+	ChatID      uuid.UUID `json:"chat_id"`
+	InviteToken string    `json:"invite_token"`
 }
 type ChatListItemResponse struct {
 	ChatID            uuid.UUID  `json:"chat_id"`
@@ -1499,6 +1530,10 @@ var ChatNotFound = errors.New("chat not found")
 var NoPermission = errors.New("requestor does not have a permission")
 
 var NoUsersInChat = errors.New("no users in chat")
+
+var NotAffected = errors.New("row hasn't updated")
+
+var IncorrectInviteToken = errors.New("incorrect invite token")
 
 ```
 
@@ -1860,16 +1895,38 @@ package repository
 
 import (
 	"chat-service/internal/entity"
+	customErrors "chat-service/internal/errors"
 	"context"
 )
 
 func (s *PostgresStorage) SaveMessage(ctx context.Context, msg *entity.Message) error {
+	tx, err := s.DB.BeginTxx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
 	query := `
 		INSERT INTO messages (id, chat_id, sender_id, content, created_at, reply_to_id)
 		VALUES ($1, $2, $3, $4, $5, $6)
 	`
-	_, err := s.DB.ExecContext(ctx, query, msg.ID, msg.ChatID, msg.SenderID, msg.Content, msg.CreatedAt, msg.ReplyToID)
-	return err
+
+	if _, err := tx.ExecContext(ctx, query, msg.ID, msg.ChatID, msg.SenderID, msg.Content, msg.CreatedAt, msg.ReplyToID); err != nil {
+		return err
+	}
+	query = `
+		UPDATE chat_members cm
+		SET last_read_message_id = $1
+		WHERE cm.user_id = $2
+  		AND cm.chat_id = $3
+	`
+	result, err := tx.ExecContext(ctx, query, msg.ID, msg.SenderID, msg.ChatID)
+	if err != nil {
+		return err
+	}
+	if checkAffected(result, "") != nil {
+		return customErrors.NotAffected
+	}
+	return tx.Commit()
 }
 
 ```
@@ -2034,6 +2091,73 @@ func (m *Message) ToEntity() entity.Message {
 
 ---
 
+## File: apps\chat-service\internal\repository\redis\redis.go
+
+```
+package cache
+
+import "github.com/redis/go-redis/v9"
+
+type RedisRepository struct {
+	Client *redis.Client
+}
+
+func NewRedisRepository(client *redis.Client) *RedisRepository {
+	return &RedisRepository{Client: client}
+}
+
+```
+
+---
+
+## File: apps\chat-service\internal\repository\redis\redis_sessions.go
+
+```
+package cache
+
+import (
+	customErrors "chat-service/internal/errors"
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/redis/go-redis/v9"
+)
+
+func (c RedisRepository) GetChatId(ctx context.Context, inviteToken string) (uuid.UUID, error) {
+	result, err := c.Client.Get(ctx, fmt.Sprintf("invite:invite_token:%s", inviteToken)).Result()
+	if err != nil {
+		if err == redis.Nil {
+			return uuid.Nil, customErrors.IncorrectInviteToken
+		}
+		return uuid.Nil, err
+	}
+	chatID, err := uuid.Parse(result)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	return chatID, err
+}
+func (c RedisRepository) SaveInviteToken(ctx context.Context, inviteToken string, chatID uuid.UUID, time_duration time.Duration) error {
+	err := c.Client.Set(ctx, fmt.Sprintf("invite:invite_token:%s", inviteToken), chatID.String(), time_duration).Err()
+	if err != nil {
+		return err
+	}
+	return nil
+}
+func (c RedisRepository) DeleteInviteToken(ctx context.Context, inviteToken string) error {
+	err := c.Client.Del(ctx, fmt.Sprintf("invite:invite_token:%s", inviteToken)).Err()
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+```
+
+---
+
 ## File: apps\chat-service\internal\usecase\chat_service_test.go
 
 ```
@@ -2154,6 +2278,7 @@ import (
 	"chat-service/internal/entity"
 	"context"
 	"messenger/pkg/pubsub"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -2172,15 +2297,22 @@ type ChatRepository interface {
 	GetChatMembers(ctx context.Context, chatID uuid.UUID, requestorID uuid.UUID) ([]entity.ChatMember, error)
 }
 
+type RedisRepository interface {
+	SaveInviteToken(ctx context.Context, inviteToken string, chatID uuid.UUID, time_duration time.Duration) error
+	GetChatId(ctx context.Context, inviteToken string) (uuid.UUID, error)
+	DeleteInviteToken(ctx context.Context, inviteToken string) error
+}
 type ChatService struct {
-	repo ChatRepository
-	ps   *pubsub.PubSub
+	redis RedisRepository
+	repo  ChatRepository
+	ps    *pubsub.PubSub
 }
 
-func NewChatService(repo ChatRepository, ps *pubsub.PubSub) *ChatService {
+func NewChatService(repo ChatRepository, ps *pubsub.PubSub, redis RedisRepository) *ChatService {
 	return &ChatService{
-		repo: repo,
-		ps:   ps,
+		redis: redis,
+		repo:  repo,
+		ps:    ps,
 	}
 }
 
@@ -2196,9 +2328,22 @@ package usecase
 import (
 	customErrors "chat-service/internal/errors"
 	"context"
+	"crypto/rand"
+	"encoding/base64"
+	"time"
 
 	"github.com/google/uuid"
 )
+
+func generateInviteToken() (string, error) {
+	token := make([]byte, 32)
+
+	if _, err := rand.Read(token); err != nil {
+		return "", err
+	}
+
+	return base64.RawURLEncoding.EncodeToString(token), nil
+}
 
 func (s *ChatService) CreateChat(ctx context.Context, chatType string, title *string, userID uuid.UUID, userIDs []uuid.UUID) (uuid.UUID, error) {
 	userIDs = append(userIDs, userID)
@@ -2217,6 +2362,22 @@ func (s *ChatService) CreateChat(ctx context.Context, chatType string, title *st
 	default:
 		return uuid.Nil, customErrors.IncorrectChatType
 	}
+}
+
+func (s *ChatService) CreateInvite(ctx context.Context, creatorID uuid.UUID, title *string) (uuid.UUID, string, error) {
+	chatID, err := s.repo.CreateChat(ctx, title, "group", []uuid.UUID{creatorID})
+	if err != nil {
+		return uuid.Nil, "", err
+	}
+	inviteToken, err := generateInviteToken()
+	if err != nil {
+		return uuid.Nil, "", err
+	}
+	err = s.redis.SaveInviteToken(ctx, inviteToken, chatID, 10*time.Minute)
+	if err != nil {
+		return uuid.Nil, "", err
+	}
+	return chatID, inviteToken, nil
 }
 
 ```
@@ -2316,8 +2477,12 @@ import (
 	"github.com/google/uuid"
 )
 
-func (s *ChatService) JoinToChat(ctx context.Context, chatID uuid.UUID, userID uuid.UUID) error {
-	err := s.repo.JoinToChat(ctx, chatID, userID)
+func (s *ChatService) JoinToChat(ctx context.Context, inviteToken string, userID uuid.UUID) error {
+	chatID, err := s.redis.GetChatId(ctx, inviteToken)
+	if err != nil {
+		return err
+	}
+	err = s.repo.JoinToChat(ctx, chatID, userID)
 	return err
 }
 func (s *ChatService) CheckChatType(ctx context.Context, chatID uuid.UUID) error {
@@ -2806,7 +2971,6 @@ type RedisConfig struct {
 	DB       int    `env:"REDIS_DB" env-default:"0"`
 }
 
-// Addr собирает host:port для redis.Options — так проще, чем городить URL
 func (r RedisConfig) Addr() string {
 	return fmt.Sprintf("%s:%s", r.Host, r.Port)
 }
@@ -2814,10 +2978,8 @@ func (r RedisConfig) Addr() string {
 func MustLoad() *Config {
 	var cfg Config
 
-	// 1. Сначала читаем .env (если он есть)
 	_ = cleanenv.ReadConfig(".env", &cfg)
 
-	// 2. Поверх перезаписываем реальными переменными окружения из Docker/OS
 	if err := cleanenv.ReadEnv(&cfg); err != nil {
 		slog.Error("failed to load env config", slog.String("error", err.Error()))
 		panic(err)
@@ -4190,12 +4352,20 @@ func (h *Handler) writePump(client *hub.Client) {
 				return
 			}
 			if err := client.Conn().WriteMessage(websocket.TextMessage, data); err != nil {
+				slog.Error("ws write message failed",
+					slog.String("user_id", client.UserID().String()),
+					slog.String("error", err.Error()),
+				)
 				return
 			}
 
 		case <-ticker.C:
 			client.Conn().SetWriteDeadline(time.Now().Add(writeWait))
 			if err := client.Conn().WriteMessage(websocket.PingMessage, nil); err != nil {
+				slog.Error("ws ping failed",
+					slog.String("user_id", client.UserID().String()),
+					slog.String("error", err.Error()),
+				)
 				return
 			}
 		}
@@ -4409,7 +4579,6 @@ func (h *Hub) BroadcastToChat(chatID uuid.UUID, payload any, excludeUserID uuid.
 			targets = append(targets, client)
 		}
 	}
-	h.mu.RUnlock()
 
 	data, err := json.Marshal(payload)
 	if err != nil {
@@ -4425,6 +4594,7 @@ func (h *Hub) BroadcastToChat(chatID uuid.UUID, payload any, excludeUserID uuid.
 			h.Unregister(client)
 		}
 	}
+	h.mu.RUnlock()
 }
 
 ```
@@ -4677,7 +4847,7 @@ export function getMe(): Promise<User> {
 
 ```
 import { request } from "./client";
-import type { ChatListItem, ChatMember, Message } from "./types";
+import type { ChatListItem, ChatMember, CreateInviteGroupChatResponse, Message } from "./types";
 
 
 
@@ -4714,6 +4884,13 @@ export function markMessagesAsRead(
 
 export function getChatMembers(chatId: string): Promise<ChatMember[]>{
     return request<ChatMember[]>(`/chats/${chatId}/members`);
+}
+
+export function createInviteGroupChat(title: string): Promise<CreateInviteGroupChatResponse>{
+    return request<CreateInviteGroupChatResponse>(`/chats/invite`, {
+    method: 'POST',
+    body: JSON.stringify({ title }),
+  });
 }
 ```
 
@@ -4816,6 +4993,10 @@ export interface ChatMember {
   user_id: string;
   last_read_message_id: string | null;
 }
+export interface CreateInviteGroupChatResponse {
+    chat_id: string;
+    invite_token: string;
+}
 ```
 
 ---
@@ -4862,14 +5043,15 @@ export function ChatListItemView({ chat, usersById, userId }: ChatListItemProps)
             {chat.msg_sender_id === userId &&
                 chat.msg_id &&
                 chat.last_read_message_id &&
-                (chat.last_read_message_id >= chat.msg_id) && (
+                (
                     <span style={{
-                        color: "#2697E8",
+                        color: (chat.last_read_message_id >= chat.msg_id) ? "#2697E8" : "#888",
                         fontSize: 12
                     }}>
-                        ✓✓
+                        {(chat.last_read_message_id >= chat.msg_id) ? "✓✓" : "✓"}
                     </span>
-                )}
+                )
+                }
             {chat.msg_sender_id && (
                 <div>
                     {usersById[chat.msg_sender_id]?.name ?? "Загрузка пользователя..."}
@@ -4886,13 +5068,14 @@ export function ChatListItemView({ chat, usersById, userId }: ChatListItemProps)
 ## File: messenger-frontend\src\components\ChatSideBar.tsx
 
 ```
-import { useEffect, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import type { ChatListItem, Message, MessageReadPayload, User } from "../api/types";
 import { ChatListItemView } from "./ChatListItemView";
 import { useSocket } from "../context/WebSocketContext";
 import { useParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { applyMessage } from "../utils/chats";
+import { createInviteGroupChat, getChats } from "../api/chats";
 
 
 interface ChatSideBarProps {
@@ -4907,6 +5090,12 @@ export function ChatSideBarView({chats, setChats, isLoading, error, usersById}: 
     const { subscribe } = useSocket();
     const { chatId } = useParams();
     const { user } = useAuth();
+    const [isCreateMenuOpen, setIsCreateMenuOpen] = useState(false);
+    const [isInviteFormOpen, setIsInviteFormOpen] = useState(false);
+    const [groupTitle, setGroupTitle] = useState("");
+    const [isCreatingGroup, setIsCreatingGroup] = useState(false);
+    const [inviteLink, setInviteLink] = useState<string | null>(null);
+    const [isCopied, setIsCopied] = useState(false);
     useEffect(() => {
     return subscribe((event) => {
         if (event.type === "NEW_MESSAGE") {
@@ -4928,23 +5117,134 @@ export function ChatSideBarView({chats, setChats, isLoading, error, usersById}: 
                         ...existing,
                         last_read_message_id: msgId,
                     };
-
-                    return [updated, ...prev.filter((c) => c.chat_id !== event.chat_id)];
+                    return prev.map((c) =>
+                        c.chat_id === event.chat_id ? updated : c
+                    );
                 });
                 return;
             }
         } 
     });
 }, [subscribe, chatId, user?.id]);
-    return (
-        <aside style={{ width: 300, borderRight: "1px solid #ccc", overflowY: "auto" }}>
-            {isLoading && <p>Загрузка...</p>}
-            {error && <p>{error}</p>}
-            {!isLoading && !error && chats.length === 0 && <p>Чатов пока нет</p>}
+    async function handleCreateGroup() {
+        if (!groupTitle.trim() || isCreatingGroup) return;
 
-            {chats.map((chat) => (
-                <ChatListItemView key={chat.chat_id} chat={chat} usersById={usersById} userId={user?.id}/>
-            ))}
+        setIsCreatingGroup(true);
+
+        try {
+            const response = await createInviteGroupChat(groupTitle.trim());
+
+            const updatedChats = await getChats();
+            setChats(updatedChats);
+
+            const link = `${window.location.origin}/invite/${response.invite_token}`;
+            setInviteLink(link);
+        } catch (err) {
+            console.error("Ошибка создания группы:", err);
+        } finally {
+            setIsCreatingGroup(false);
+        }
+    }
+    return (
+        <aside style={{
+            width: 300,
+            borderRight: "1px solid #ccc",
+            display: "flex",
+            flexDirection: "column",
+            height: "100%",
+            minHeight: 0
+        }}>
+            <div style={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
+                {isLoading && <p>Загрузка...</p>}
+                {error && <p>{error}</p>}
+                {!isLoading && !error && chats.length === 0 && <p>Чатов пока нет</p>}
+
+                {chats.map((chat) => (
+                    <ChatListItemView
+                        key={chat.chat_id}
+                        chat={chat}
+                        usersById={usersById}
+                        userId={user?.id}
+                    />
+                ))}
+            </div>
+
+            <div style={{ padding: 12, borderTop: "1px solid #ccc" }}>
+                <button
+                    style={{ width: "100%" }}
+                    onClick={() => setIsCreateMenuOpen(prev => !prev)}
+                >
+                    Создать чат
+                </button>
+
+                {isCreateMenuOpen && (
+                    <div>
+                        <button onClick={() => {
+                            setIsCreateMenuOpen(false);
+                            setIsInviteFormOpen(true);
+                        }}>
+                            По ссылке-приглашению
+                        </button>
+
+                        <button disabled>
+                            Пригласить из личных чатов
+                        </button>
+                    </div>
+                )}
+                {isInviteFormOpen && (
+                    <div>
+                        {inviteLink ? (
+                            <>
+                                <p>Группа создана!</p>
+
+                                <input
+                                    value={inviteLink}
+                                    readOnly
+                                />
+
+                                <button onClick={async () => {
+                                    await navigator.clipboard.writeText(inviteLink);
+                                    setIsCopied(true);
+                                }}>
+                                    {isCopied ? "Скопировано!" : "Копировать"}
+                                </button>
+
+                                <button onClick={() => {
+                                    setIsInviteFormOpen(false);
+                                    setGroupTitle("");
+                                    setInviteLink(null);
+                                    setIsCopied(false);
+                                }}>
+                                    Готово
+                                </button>
+                            </>
+                        ) : (
+                            <>
+                                <input
+                                    type="text"
+                                    placeholder="Название группы"
+                                    value={groupTitle}
+                                    onChange={(e) => setGroupTitle(e.target.value)}
+                                />
+
+                                <button
+                                    disabled={!groupTitle.trim() || isCreatingGroup}
+                                    onClick={handleCreateGroup}
+                                >
+                                    {isCreatingGroup ? "Создание..." : "Создать"}
+                                </button>
+
+                                <button onClick={() => {
+                                    setIsInviteFormOpen(false);
+                                    setGroupTitle("");
+                                }}>
+                                    Отмена
+                                </button>
+                            </>
+                        )}
+                    </div>
+                )}
+            </div>
         </aside>
     );
 }
@@ -4961,7 +5261,7 @@ import type { Message } from "../api/types";
 interface MessageBubbleProps {
     message: Message;
     isOwn: boolean;
-    onVisible: (messageId: string) => void;
+    onVisible: (messageId: string, isVisible: boolean) => void;
     rootRef: RefObject<HTMLDivElement | null>;
     readBy: number;
 }
@@ -4983,10 +5283,10 @@ export function MessageBubble({
 
         const observer = new IntersectionObserver(
             ([entry]) => {
-                if (entry.isIntersecting) {
-                    onVisible(message.id);
-                    observer.disconnect();
-                }
+                onVisible(
+                    message.id,
+                    entry.isIntersecting && entry.intersectionRatio >= 0.5
+                );
             },
             {
                 root: rootRef.current,
@@ -4997,11 +5297,12 @@ export function MessageBubble({
         observer.observe(element);
 
         return () => observer.disconnect();
-    }, [message.id, isOwn, onVisible]);
+    }, [message.id, isOwn, onVisible, rootRef]);
 
     return (
         <div
             ref={bubbleRef}
+            data-message-id={message.id}
             style={{
                 textAlign: isOwn ? "right" : "left",
                 marginBottom: 15
@@ -5021,7 +5322,7 @@ export function MessageBubble({
                         color: readBy > 0 ? "#2697E8" : "#888",
                         fontSize: 12
                     }}>
-                        {readBy > 0 ? "✓✓" : "●"}
+                        {readBy > 0 ? "✓✓" : "✓"}
                     </span>
                 )}
         </div>
@@ -5143,7 +5444,7 @@ interface WebSocketContextValue {
 const WebSocketContext = createContext<WebSocketContextValue | null>(null);
 
 export function WebSocketProvider({ chatIds, children }: { chatIds: string[]; children: ReactNode }) {
-    const chatIdsKey = chatIds.join(",");
+    const chatIdsKey = [...chatIds].sort().join(",");
     const socketRef = useRef<WebSocket | null>(null);
     const handlersRef = useRef<Set<Handler>>(new Set());
 
@@ -5156,8 +5457,11 @@ export function WebSocketProvider({ chatIds, children }: { chatIds: string[]; ch
             const protocol = location.protocol === "https:" ? "wss" : "ws";
             const ws = new WebSocket(`${protocol}://${location.host}/api/v1/ws?chat_ids=${chatIdsKey}`);
             socketRef.current = ws;
-
-           ws.onopen = () => {
+            ws.onmessage = (e) => {
+                const event: ChatEvent = JSON.parse(e.data);
+                handlersRef.current.forEach((handler) => handler(event));
+            };
+            ws.onopen = () => {
                 console.log("WS OPEN", chatIdsKey);
             };
 
@@ -5239,6 +5543,8 @@ type ReadQueue = {
 
 export function ChatPage() {
     const [messages, setMessages] = useState<Message[]>([]);
+    const [isLoadingMore, setIsLoadingMore] = useState(false);
+    const [hasMore, setHasMore] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [sendError, setSendError] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState(true);
@@ -5255,6 +5561,9 @@ export function ChatPage() {
     const readQueues = useRef(new Map<string, ReadQueue>());
     const messagesContainerRef = useRef<HTMLDivElement | null>(null);
     const [readCursors, setReadCursors] = useState<Record<string, string>>({});
+    const [initialReadMessageId, setInitialReadMessageId] = useState<string | null>(null);
+    const [isInitialPositioned, setIsInitialPositioned] = useState(false);
+    const [isLocatingInitialRead, setIsLocatingInitialRead] = useState(false);
 
     const typingTimeout = useRef<number | null>(null);
     const lastTypingSent = useRef(0);
@@ -5292,6 +5601,11 @@ export function ChatPage() {
         setError(null);
         setMessages([]);
         setIsLoading(false);
+        setHasMore(true);
+        setIsLoadingMore(false);
+        setInitialReadMessageId(null);
+        setIsInitialPositioned(false);
+        setIsLocatingInitialRead(false);
         if (!chatId) return;
         setIsLoading(true);
         (async () => {
@@ -5309,6 +5623,11 @@ export function ChatPage() {
                         }
                         return acc;
                     }, {} as Record<string, string>);
+                    const ownMember = membersList.find(
+                        (member) => member.user_id === user?.id
+                    );
+
+                    setInitialReadMessageId(ownMember?.last_read_message_id ?? null);
                     setReadCursors((prev) => {
                         const next = { ...prev };
                         let isChanged = false;
@@ -5340,7 +5659,7 @@ export function ChatPage() {
             isCanceled = true;
         };
 
-    }, [chatId]);
+    }, [chatId, user?.id]);
     useEffect(() => {
         setTypingUser(null);
         lastTypingSent.current = 0;
@@ -5462,6 +5781,7 @@ export function ChatPage() {
             !chatId ||
             messagesChatId !== chatId ||
             isLoading ||
+            isLocatingInitialRead ||
             ordered.length === 0
         ) return;
 
@@ -5480,7 +5800,8 @@ export function ChatPage() {
         ) {
             return;
         }
-
+        console.log("READ CURSOR:", newestVisible.id);
+        console.log("VISIBLE COUNT:", visibleMessages.size);
         queue.pendingRead = newestVisible.id;
         processReadQueue(chatId);
     }, [chatId, isLoading, messages, visibleMessages, messagesChatId]);
@@ -5514,6 +5835,7 @@ export function ChatPage() {
         try {
         const newMsg = await sendMessage(content, chatId);
         setMessages((prev) => [newMsg, ...prev]);
+        setInitialReadMessageId(newMsg.id);
         onMessageSent(newMsg);
         setContent('');
         lastTypingSent.current = 0;
@@ -5523,19 +5845,94 @@ export function ChatPage() {
         setIsSubmitting(false);
         }
     }
-    const handleMessageVisible = useCallback((messageId: string) => {
-        setVisibleMessages((prev) => {
-            if (prev.has(messageId)) return prev;
+    async function  loadMoreMessages() {
+        if (!chatId || messages.length === 0 || isLoadingMore || !hasMore) return;
+        setIsLoadingMore(true);
+        try {
+            const oldestMessage = ordered[0];
+            const olderMessages = await getMessages(chatId, limit, oldestMessage.id);
+            if(olderMessages.length == 0) {
+                setHasMore(false);
+                return;
+            }
+            if(messagesChatId && messagesChatId === chatId) setMessages((prev) => [...prev, ...olderMessages]);
+            
+        } catch (err) {
+            console.error(err);
+            setError('Ошибка при загрузке сообщений');
+        } finally {
+            setIsLoadingMore(false);
+        }
 
-            const next = new Set(prev);
-            next.add(messageId);
-            return next;
-        });
-    }, []);
+    }
+    function handleScroll() {
+        const container = messagesContainerRef.current;
+        if (!container || isLocatingInitialRead) return;
+
+        if (container.scrollTop <= 300) {
+            loadMoreMessages();
+        }
+    }
+    const handleMessageVisible = useCallback(
+        (messageId: string, isVisible: boolean) => {
+            setVisibleMessages((prev) => {
+                const next = new Set(prev);
+
+                if (isVisible) {
+                    next.add(messageId);
+                } else {
+                    next.delete(messageId);
+                }
+
+                return next;
+            });
+        },
+        []
+    );
+    useEffect(() => {
+        if(messagesChatId !== chatId || isLoading || isInitialPositioned || isLoadingMore) return;
+        if (initialReadMessageId === null) {
+            const container = messagesContainerRef.current;
+            if (container) {
+                container.scrollTop = container.scrollHeight;
+            }
+            setIsInitialPositioned(true);
+            setIsLocatingInitialRead(false);
+            return;
+        }
+        const initialMessage = messages.find((m) => m.id === initialReadMessageId)
+        if(initialMessage) {
+            const container = messagesContainerRef.current;
+            const element = container?.querySelector(
+                `[data-message-id="${initialReadMessageId}"]`
+            );
+            if(element && container) {
+                const containerRect = container.getBoundingClientRect();
+                const elementRect = element.getBoundingClientRect();
+
+                container.scrollTop += elementRect.top - containerRect.top;
+                setIsInitialPositioned(true);
+                setIsLocatingInitialRead(false);
+            }
+        } else {
+            if(!hasMore) {
+                const container = messagesContainerRef.current;
+                if (container) {
+                    container.scrollTop = container.scrollHeight;
+                }
+                setIsInitialPositioned(true);
+                setIsLocatingInitialRead(false);
+                return;
+            }
+            setIsLocatingInitialRead(true);
+            loadMoreMessages();
+        }
+    }, [messages, initialReadMessageId, isLoading, messagesChatId, chatId, isInitialPositioned, isLoadingMore, hasMore])
+
     return (
         <div style={{ display: "flex", flexDirection: "column", height: "100vh" }}>
             
-            <div ref={messagesContainerRef} style={{ flex: 1, overflowY: "auto", padding: 16, minHeight: 24 }}>
+            <div ref={messagesContainerRef} style={{ flex: 1, overflowY: "auto", padding: 16, minHeight: 24 }} onScroll={handleScroll}>
                 {isLoading && <p>Загрузка...</p>}
                 {error && <p>{error}</p>}
                 {ordered.map((m) => {
@@ -5613,8 +6010,9 @@ export function ChatsPage() {
                     ...chat,
                     unread_msg_cnt: 0,
                 };
-
-                return [updated, ...prev.filter((c) => c.chat_id !== chat.chat_id)];
+                return prev.map((c) =>
+                    c.chat_id === chat.chat_id ? updated : c
+                );
             }
             return prev;
         });

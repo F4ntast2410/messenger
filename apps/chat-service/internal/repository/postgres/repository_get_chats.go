@@ -9,7 +9,17 @@ import (
 )
 
 func (s *PostgresStorage) GetUsersChats(ctx context.Context, userID uuid.UUID) ([]entity.ChatSummary, error) {
-	query := `SELECT last_msg.content, last_msg.created_at, last_msg.updated_at, last_msg.sender_id, last_msg.id, cm.chat_id, c.title, c.type, msg_cnt.cnt, read_cursor.last_read_message_id
+	query := `SELECT last_msg.content, last_msg.created_at, last_msg.updated_at, last_msg.sender_id, last_msg.id, cm.chat_id, c.title, c.type, msg_cnt.cnt, read_cursor.last_read_message_id,
+	CASE
+		WHEN c.type = 'direct' THEN (
+			SELECT cm2.user_id
+			FROM chat_members cm2
+			WHERE cm2.chat_id = cm.chat_id
+			AND cm2.user_id <> cm.user_id
+			LIMIT 1
+		)
+		ELSE NULL
+	END AS other_user_id
 	FROM chat_members cm 
 	LEFT JOIN LATERAL 
 	(

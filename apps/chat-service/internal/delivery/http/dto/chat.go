@@ -15,6 +15,18 @@ type CreateChatRequest struct {
 type CreateChatResponse struct {
 	ChatID uuid.UUID `json:"chat_id"`
 }
+type CreateGroupChatWithInviteRequest struct {
+	Title string `json:"title"`
+}
+type CreateGroupChatWithInviteResponse struct {
+	ChatID      uuid.UUID `json:"chat_id"`
+	InviteToken string    `json:"invite_token"`
+}
+type ChatInviteInfo struct {
+	ChatID       uuid.UUID `json:"chat_id"`
+	Title        string    `json:"title"`
+	MembersCount int       `json:"members_count"`
+}
 type ChatListItemResponse struct {
 	ChatID            uuid.UUID  `json:"chat_id"`
 	ChatTitle         *string    `json:"chat_title"`
@@ -26,6 +38,7 @@ type ChatListItemResponse struct {
 	MessageID         *uuid.UUID `json:"msg_id"`
 	LastReadMessageID *uuid.UUID `json:"last_read_message_id"`
 	UnReadCount       int        `json:"unread_msg_cnt"`
+	OtherUserID       *uuid.UUID `json:"other_user_id"`
 }
 type ChatMemberResponse struct {
 	UserID            uuid.UUID  `json:"user_id"`
@@ -54,5 +67,14 @@ func ToDTOChatList(c *entity.ChatSummary) *ChatListItemResponse {
 		MessageID:         c.MessageID,
 		LastReadMessageID: c.LastReadMessageID,
 		UnReadCount:       c.UnReadCount,
+		OtherUserID:       c.OtherUserID,
+	}
+}
+
+func ToDTOChatInviteInfo(c *entity.ChatInviteInfo) *ChatInviteInfo {
+	return &ChatInviteInfo{
+		ChatID:       c.ChatID,
+		Title:        c.Title,
+		MembersCount: c.MembersCount,
 	}
 }

@@ -24,4 +24,10 @@ type ChatSummary struct {
 	MessageID         *uuid.UUID
 	LastReadMessageID *uuid.UUID
 	UnReadCount       int
+	OtherUserID       *uuid.UUID
+}
+type ChatInviteInfo struct {
+	ChatID       uuid.UUID
+	Title        string
+	MembersCount int
 }

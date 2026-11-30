@@ -14,6 +14,7 @@ import (
 	handler "chat-service/internal/delivery/http"
 	"chat-service/internal/delivery/http/middleware"
 	repository "chat-service/internal/repository/postgres"
+	cache "chat-service/internal/repository/redis"
 	"chat-service/internal/usecase"
 	"messenger/pkg/pubsub"
 
@@ -68,8 +69,9 @@ func main() {
 	ps := pubsub.New(rdb)
 
 	// 3. Сборка UseCase и HTTP Handlers
+	cache := cache.NewRedisRepository(rdb)
 	storage := repository.NewPostgresStorage(db)
-	chatService := usecase.NewChatService(storage, ps)
+	chatService := usecase.NewChatService(storage, ps, cache)
 	h := handler.NewHandler(chatService, logger)
 
 	mux := http.NewServeMux()
@@ -77,10 +79,12 @@ func main() {
 	mux.HandleFunc("POST /api/v1/chats/{id}/messages", h.HandleSendMessage)
 	mux.HandleFunc("GET /api/v1/chats/{id}/messages", h.HandleGetMessagesPaginated)
 	mux.HandleFunc("POST /api/v1/chats", h.HandleCreateChat)
-	mux.HandleFunc("POST /api/v1/chats/{id}", h.HandleJoinToChat)
+	mux.HandleFunc("POST /api/v1/invites/{token}/join", h.HandleJoinToChat)
+	mux.HandleFunc("GET /api/v1/invites/{token}", h.HandleGetChatInviteInfo)
 	mux.HandleFunc("PUT /api/v1/chats/{id}/read", h.HandleUpdateLastReadMessageID)
 	mux.HandleFunc("GET /api/v1/chats", h.HandleGetUserChats)
 	mux.HandleFunc("GET /api/v1/chats/{id}/members", h.HandleGetChatMembers)
+	mux.HandleFunc("POST /api/v1/chats/invite", h.HandleCreateInvite)
 
 	wrappedMux := middleware.Logger(mux)
 	server := &http.Server{

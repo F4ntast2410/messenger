@@ -15,3 +15,7 @@ var NoPermission = errors.New("requestor does not have a permission")
 var NoUsersInChat = errors.New("no users in chat")
 
 var NotAffected = errors.New("row hasn't updated")
+
+var IncorrectInviteToken = errors.New("incorrect invite token")
+
+var ErrAlreadyMember = errors.New("user already joined this chat")
