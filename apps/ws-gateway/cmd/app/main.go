@@ -46,6 +46,20 @@ func main() {
 		manager.UnsubscribeChat, // Вызывается при уходе последнего юзера чата с этого инстанса
 	)
 	manager.SetHub(h)
+	userEventsCtx, stopUserEvents := context.WithCancel(context.Background())
+	defer stopUserEvents()
+	go func() {
+		for userEventsCtx.Err() == nil {
+			if err := manager.ListenUserEvents(userEventsCtx); err != nil && userEventsCtx.Err() == nil {
+				logger.Warn("user event subscription stopped", "error", err)
+			}
+			select {
+			case <-userEventsCtx.Done():
+				return
+			case <-time.After(2 * time.Second):
+			}
+		}
+	}()
 
 	// 4. HTTP / WebSocket сервер
 	wsHandler := ws.NewHandler(h, ps)

@@ -39,7 +39,7 @@ export interface Message {
   is_deleted: boolean;
 }
 
-export type EventType = 'NEW_MESSAGE' | 'USER_TYPING' | 'MESSAGE_READ' | 'MESSAGE_CHANGED';
+export type EventType = 'NEW_MESSAGE' | 'USER_TYPING' | 'MESSAGE_READ' | 'MESSAGE_CHANGED' | 'CHAT_CREATED';
 
 export interface ChatEvent {
   type: EventType;

@@ -156,3 +156,22 @@ func (h *Hub) BroadcastToChat(chatID uuid.UUID, payload any, excludeUserID uuid.
 	}
 	h.mu.RUnlock()
 }
+
+// SendToUser delivers an event even when the user has no open chats.
+func (h *Hub) SendToUser(userID uuid.UUID, payload any) {
+	data, err := json.Marshal(payload)
+	if err != nil {
+		return
+	}
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	client := h.clients[userID]
+	if client == nil {
+		return
+	}
+	select {
+	case client.send <- data:
+	default:
+		slog.Warn("user event buffer full", "user_id", userID)
+	}
+}

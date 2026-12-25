@@ -117,6 +117,10 @@ export function ChatSideBarView({chats, setChats, isLoading, error, usersById}: 
             setChats((prev) => applyMessage(prev, msg, isUnread));
             return;
         }
+        if (event.type === "CHAT_CREATED") {
+            getChats().then(setChats).catch(() => {});
+            return;
+        }
         if (event.type === "MESSAGE_CHANGED") {
             getChats().then(setChats).catch(() => {});
             return;

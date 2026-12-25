@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"strings"
 	"sync"
 
 	"messenger/pkg/pubsub"
@@ -72,4 +73,19 @@ func (m *DynamicPubSubManager) UnsubscribeChat(chatID uuid.UUID) {
 		cancel()
 		delete(m.cancelFn, chatID)
 	}
+}
+
+// ListenUserEvents forwards per-user events on this gateway instance.
+func (m *DynamicPubSubManager) ListenUserEvents(ctx context.Context) error {
+	return m.ps.SubscribePattern(ctx, "user:*", func(channel string, payload []byte) {
+		id, err := uuid.Parse(strings.TrimPrefix(channel, "user:"))
+		if err != nil || m.hub == nil {
+			return
+		}
+		var event pubsub.ChatEvent
+		if err := json.Unmarshal(payload, &event); err != nil {
+			return
+		}
+		m.hub.SendToUser(id, event)
+	})
 }

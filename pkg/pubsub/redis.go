@@ -49,3 +49,24 @@ func (p *PubSub) Subscribe(ctx context.Context, channel string, handler func(pay
 		}
 	}
 }
+
+// SubscribePattern delivers both the channel name and the message to the caller.
+func (p *PubSub) SubscribePattern(ctx context.Context, pattern string, handler func(string, []byte)) error {
+	subscription := p.client.PSubscribe(ctx, pattern)
+	defer subscription.Close()
+	if _, err := subscription.Receive(ctx); err != nil {
+		return fmt.Errorf("pattern subscription failed: %w", err)
+	}
+	messages := subscription.Channel()
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case message, ok := <-messages:
+			if !ok {
+				return nil
+			}
+			handler(message.Channel, []byte(message.Payload))
+		}
+	}
+}

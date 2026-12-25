@@ -22,7 +22,6 @@ export function WebSocketProvider({ chatIds, children }: { chatIds: string[]; ch
     const handlersRef = useRef<Set<Handler>>(new Set());
 
     useEffect(() => {
-        if (!chatIdsKey) return;
         let closedByUs = false;
         let retryTimer: number | undefined;
 

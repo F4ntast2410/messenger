@@ -9,6 +9,7 @@ import (
 type EventType string
 
 const (
+	EventChatCreated    EventType = "CHAT_CREATED"
 	EventNewMessage     EventType = "NEW_MESSAGE"
 	EventMessageChanged EventType = "MESSAGE_CHANGED"
 	EventUserTyping     EventType = "USER_TYPING"
