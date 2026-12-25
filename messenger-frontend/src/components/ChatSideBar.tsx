@@ -239,7 +239,7 @@ export function ChatSideBarView({chats, setChats, isLoading, error, usersById}: 
     return (
         <aside className="sidebar">
             <header className="sidebar-header">
-                <div className="brand"><span className="brand-mark"><BlossomMark /></span><span>マックス<small>Max Messenger</small></span></div>
+                <div className="brand"><span className="brand-mark"><BlossomMark /></span><span>マックス<small>Messenger</small></span></div>
                 <button className="icon-button" onClick={() => setTheme(theme === "dark" ? "light" : "dark")} aria-label="Сменить тему">{theme === "dark" ? "☀" : "☾"}</button>
             </header>
             <div className="sidebar-search">
