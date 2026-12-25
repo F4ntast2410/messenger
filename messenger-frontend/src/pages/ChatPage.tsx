@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState, type SubmitEvent } from "react";
-import type { Message, MessageMenuPosition, MessageReadPayload, User } from "../api/types";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type SubmitEvent } from "react";
+import type { Message, MessageMenuPosition, MessageReadPayload, User, ChatListItem } from "../api/types";
 import { getChatMembers, getMessages, markMessagesAsRead, sendMessage, editMessage, deleteMessage } from "../api/chats";
 import { getUserById } from "../api/users"
-import { useOutletContext, useParams } from "react-router-dom";
+import { Link, useOutletContext, useParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { MessageBubble } from "../components/MessageBubble";
 import { useSocket } from "../context/WebSocketContext";
@@ -16,6 +16,7 @@ type ReadQueue = {
     processingRead: string | null;
 };
 type ChatOutletContext = {
+    chats: ChatListItem[];
     onMessageSent: (msg: Message) => void;
     onMessageChanged: () => void;
     onMessageRead: (messageId: string, chatId: string) => void;
@@ -56,8 +57,10 @@ export function ChatPage() {
 
     const { user } = useAuth();
     const ordered = [...messages].reverse();
+    const nearBottom = useRef(true);
 
     const {
+        chats,
         onMessageSent,
         onMessageChanged,
         onMessageRead,
@@ -98,6 +101,7 @@ export function ChatPage() {
         setVisibleMessages(() => new Set());
         setMessagesChatId(null);
         setError(null);
+        nearBottom.current = true;
         setMessages([]);
         setReplyTo(null);
         setEditing(null);
@@ -383,6 +387,8 @@ export function ChatPage() {
 
     }
     function handleScroll() {
+        const viewport = messagesContainerRef.current;
+        if (viewport) nearBottom.current = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < 80;
         setMenuPosition(null);
 
         const container = messagesContainerRef.current;
@@ -452,13 +458,30 @@ export function ChatPage() {
         }
     }, [messages, initialReadMessageId, isLoading, messagesChatId, chatId, isInitialPositioned, isLoadingMore, hasMore])
 
+    const latestId = messages[0]?.id;
+    useLayoutEffect(() => {
+        const viewport = messagesContainerRef.current;
+        if (viewport && isInitialPositioned && nearBottom.current) viewport.scrollTop = viewport.scrollHeight;
+    }, [latestId, isInitialPositioned]);
+
+    const currentChat = chats.find(chat => chat.chat_id === chatId);
+    const chatTitle = currentChat?.chat_type === "direct"
+        ? usersById[currentChat.other_user_id ?? ""]?.name ?? "Личный чат"
+        : currentChat?.chat_title ?? "Чат";
+
     return (
         <div className="chat-pane" style={{ display: "flex", flexDirection: "column", height: "100vh" }}>
 
-            <div ref={messagesContainerRef} style={{ flex: 1, overflowY: "auto", padding: 16, minHeight: 24 }} onScroll={handleScroll}>
+            <header className="conversation-header">
+                <Link className="back-link" to="/chats" aria-label="К списку чатов">←</Link>
+                <span className="header-avatar">{chatTitle.slice(0, 1).toUpperCase()}</span>
+                <div><strong>{chatTitle}</strong><small>{currentChat?.chat_type === "group" ? "Групповой чат" : "Личный чат"}</small></div>
+            </header>
+            <div className="message-viewport" ref={messagesContainerRef} onScroll={handleScroll}>
+              <div className="message-stream">
                 {isLoading && <p>Загрузка...</p>}
                 {error && <p>{error}</p>}
-                {ordered.map((m) => {
+                {ordered.map((m, index) => {
                     const readers = Object.entries(readCursors)
                         .filter(([userId, cursor]) =>
                             userId !== user?.id &&
@@ -467,9 +490,12 @@ export function ChatPage() {
                         .map(([userId]) => usersById[userId])
                         .filter((reader) => reader !== undefined);
 
+                    const date = new Date(m.created_at);
+                    const showDate = index === 0 || new Date(ordered[index - 1].created_at).toDateString() !== date.toDateString();
                     return (
+                        <Fragment key={m.id}>
+                        {showDate && <div className="date-separator"><time dateTime={m.created_at}>{formatChatDate(date)}</time></div>}
                         <MessageBubble
-                            key={m.id}
                             message={m}
                             isOwn={m.sender_id === user?.id}
                             readers={readers}
@@ -479,8 +505,10 @@ export function ChatPage() {
                             senderName={usersById[m.sender_id]?.name ?? "Неизвестный пользователь"}
                             onOpenMenu={handleOpenMenu}
                         />
+                        </Fragment>
                     );
                 })}
+              </div>
             </div>
             {typingUser && (
                 <p style={{ margin: "4px 16px" }}>
@@ -530,7 +558,7 @@ export function ChatPage() {
                 </div>}
                 <div>
                 <label htmlFor="message-form-text">Введите сообщение...</label>
-                <input id="message-form-text" type="text" value={content}
+                <input id="message-form-text" type="text" placeholder="Напишите сообщение..." value={content}
                         onChange={(e) => handleTyping(e.target.value)} required />
                 </div>
 
@@ -542,4 +570,14 @@ export function ChatPage() {
             </form>
         </div>
     );
+}
+function formatChatDate(date: Date): string {
+    const today = new Date();
+    const yesterday = new Date();
+    yesterday.setDate(today.getDate() - 1);
+    if (date.toDateString() === today.toDateString()) return "Сегодня";
+    if (date.toDateString() === yesterday.toDateString()) return "Вчера";
+    return date.toLocaleDateString("ru-RU", {
+        day: "numeric", month: "long", ...(date.getFullYear() !== today.getFullYear() ? { year: "numeric" } : {})
+    });
 }

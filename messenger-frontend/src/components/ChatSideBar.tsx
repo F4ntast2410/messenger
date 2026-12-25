@@ -10,6 +10,7 @@ import { searchUsers } from "../api/users";
 import { UserCard } from "./UserCard";
 import { UserProfileModal } from "./UserProfileModal";
 import { OwnProfileModal } from "./OwnProfileModal";
+import { BlossomMark } from "./BlossomMark";
 
 
 interface ChatSideBarProps {
@@ -217,19 +218,12 @@ export function ChatSideBarView({chats, setChats, isLoading, error, usersById}: 
         }
     }
     return (
-        <aside style={{
-            width: 300,
-            borderRight: "1px solid #ccc",
-            display: "flex",
-            flexDirection: "column",
-            height: "100%",
-            minHeight: 0
-        }}>
+        <aside className="sidebar">
             <header className="sidebar-header">
-                <div className="brand"><span className="brand-mark">桜</span><span>Сакура<small>Мессенджер</small></span></div>
-                <button onClick={() => setTheme(theme === "dark" ? "light" : "dark")} aria-label="Сменить тему">{theme === "dark" ? "☀" : "☾"}</button>
+                <div className="brand"><span className="brand-mark"><BlossomMark /></span><span>マックス<small>Max Messenger</small></span></div>
+                <button className="icon-button" onClick={() => setTheme(theme === "dark" ? "light" : "dark")} aria-label="Сменить тему">{theme === "dark" ? "☀" : "☾"}</button>
             </header>
-            <div style={{ padding: 12 }}>
+            <div className="sidebar-search">
                 <input
                     type="text"
                     placeholder="Поиск пользователей..."
@@ -238,7 +232,8 @@ export function ChatSideBarView({chats, setChats, isLoading, error, usersById}: 
                     style={{ width: "100%", boxSizing: "border-box" }}
                 />
             </div>
-            <div style={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
+            <div className="sidebar-list">
+                {!searchQuery.trim() && <div className="list-heading">Чаты</div>}
                 {searchQuery.trim() ? (
                     <>
                         {isSearching && <p>Поиск...</p>}
@@ -274,7 +269,7 @@ export function ChatSideBarView({chats, setChats, isLoading, error, usersById}: 
                 )}
             </div>
 
-            <div style={{ padding: 12, borderTop: "1px solid #ccc" }}>
+            <div className="sidebar-actions">
                 {!isCreateMenuOpen && !isInviteFormOpen && !isDirectInviteFormOpen && (
                 <button
                     style={{ width: "100%" }}

@@ -1,22 +1,8 @@
 import type { SearchUserResult } from "../api/types";
 
-interface UserCardProps {
-    user: SearchUserResult;
-    onClick: (user: SearchUserResult) => void;
-}
-
-export function UserCard({ user, onClick }: UserCardProps) {
-    return (
-        <div
-            onClick={() => onClick(user)}
-            style={{
-                padding: 12,
-                cursor: "pointer",
-                borderBottom: "1px solid #ccc"
-            }}
-        >
-            <strong>{user.name}</strong>
-            <div>@{user.username}</div>
-        </div>
-    );
+export function UserCard({ user, onClick }: { user: SearchUserResult; onClick: (user: SearchUserResult) => void }) {
+    return <button className="user-card" onClick={() => onClick(user)}>
+        <span className="chat-avatar tone-1">{user.name.slice(0, 1).toUpperCase()}</span>
+        <span><strong>{user.name}</strong><small>@{user.username}</small></span>
+    </button>;
 }

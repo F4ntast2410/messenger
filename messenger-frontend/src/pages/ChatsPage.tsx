@@ -3,6 +3,7 @@ import { Outlet, useMatch } from "react-router-dom";
 import { getChats } from "../api/chats";
 import type { ChatListItem, Message } from "../api/types";
 import { WebSocketProvider } from "../context/WebSocketContext";
+import { BlossomMark } from "../components/BlossomMark";
 import { ChatSideBarView } from "../components/ChatSideBar";
 import { applyMessage, isNewerMessage } from "../utils/chats";
 import { getUsersByIDs } from "../api/users";
@@ -94,7 +95,7 @@ export function ChatsPage() {
     }, []);
 
     return (
-        <div className="messenger-layout" style={{ display: "flex", height: "100vh" }}>
+        <div className={isChatList ? "messenger-layout showing-list" : "messenger-layout showing-chat"} style={{ display: "flex", height: "100vh" }}>
             <WebSocketProvider chatIds={chats.map((c) => c.chat_id)}>
                 <ChatSideBarView
                     chats={chats}
@@ -106,10 +107,10 @@ export function ChatsPage() {
 
                 <main style={{ flex: 1 }}>
                     {isChatList ? <div className="welcome">
-                        <span className="welcome-mark">桜</span>
-                        <h1>Сакура</h1>
+                        <span className="welcome-mark"><BlossomMark /></span>
+                        <h1>マックス</h1>
                         <p>Выберите чат, чтобы начать общение</p>
-                    </div> : <Outlet context={{ onMessageSent, onMessageRead, usersById, loadUsers, onMessageChanged: () => getChats().then(setChats).catch(() => {}) }} />}
+                    </div> : <Outlet context={{ onMessageSent, onMessageRead, usersById, loadUsers, chats, onMessageChanged: () => getChats().then(setChats).catch(() => {}) }} />}
                 </main>
             </WebSocketProvider>
         </div>
