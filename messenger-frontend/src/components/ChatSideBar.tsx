@@ -11,6 +11,7 @@ import { UserCard } from "./UserCard";
 import { UserProfileModal } from "./UserProfileModal";
 import { OwnProfileModal } from "./OwnProfileModal";
 import { BlossomMark } from "./BlossomMark";
+import { AppDialog } from "./AppDialog";
 
 
 interface ChatSideBarProps {
@@ -60,6 +61,7 @@ export function ChatSideBarView({chats, setChats, isLoading, error, usersById}: 
     const navigate = useNavigate();
     const [isCreateMenuOpen, setIsCreateMenuOpen] = useState(false);
     const [isInviteFormOpen, setIsInviteFormOpen] = useState(false);
+    const [creationError, setCreationError] = useState("");
     const [groupTitle, setGroupTitle] = useState("");
     const [isCreatingGroup, setIsCreatingGroup] = useState(false);
     const [inviteLink, setInviteLink] = useState<string | null>(null);
@@ -148,10 +150,23 @@ export function ChatSideBarView({chats, setChats, isLoading, error, usersById}: 
         } 
     });
 }, [subscribe, chatId, user?.id]);
+    function closeCreateDialog() {
+        if (isCreatingGroup) return;
+        setIsCreateMenuOpen(false);
+        setIsInviteFormOpen(false);
+        setIsDirectInviteFormOpen(false);
+        setGroupTitle("");
+        setDirectGroupTitle("");
+        setSelectedUsers([]);
+        setInviteLink(null);
+        setIsCopied(false);
+        setCreationError("");
+    }
     async function handleCreateGroup() {
         if (!groupTitle.trim() || isCreatingGroup) return;
 
         setIsCreatingGroup(true);
+        setCreationError("");
 
         try {
             const response = await createInviteGroupChat(groupTitle.trim());
@@ -163,6 +178,7 @@ export function ChatSideBarView({chats, setChats, isLoading, error, usersById}: 
             setInviteLink(link);
         } catch (err) {
             console.error("Ошибка создания группы:", err);
+            setCreationError("Не удалось создать группу. Попробуйте ещё раз.");
         } finally {
             setIsCreatingGroup(false);
         }
@@ -171,7 +187,9 @@ export function ChatSideBarView({chats, setChats, isLoading, error, usersById}: 
     (chat) => chat.chat_type === "direct"
     );
     async function handleCreateDirectGroup() {
-        if (!directGroupTitle.trim() || selectedUsers.length === 0) return;
+        if (!directGroupTitle.trim() || selectedUsers.length === 0 || isCreatingGroup) return;
+        setIsCreatingGroup(true);
+        setCreationError("");
         try {
             const response = await createGroupChat(
                 directGroupTitle.trim(),
@@ -188,7 +206,8 @@ export function ChatSideBarView({chats, setChats, isLoading, error, usersById}: 
 
         } catch (err) {
             console.error("Ошибка создания группы:", err);
-        }
+            setCreationError("Не удалось создать группу. Попробуйте ещё раз.");
+        } finally { setIsCreatingGroup(false); }
     }
     async function handleSendMessage() {
         if (!selectedUser) return;
@@ -236,10 +255,10 @@ export function ChatSideBarView({chats, setChats, isLoading, error, usersById}: 
                 {!searchQuery.trim() && <div className="list-heading">Чаты</div>}
                 {searchQuery.trim() ? (
                     <>
-                        {isSearching && <p>Поиск...</p>}
+                        {isSearching && <p className="sidebar-status">Поиск...</p>}
 
                         {!isSearching && searchResults.length === 0 && (
-                            <p>Пользователи не найдены</p>
+                            <p className="sidebar-status">Пользователи не найдены</p>
                         )}
 
                         {searchResults.map((result) => (
@@ -252,9 +271,9 @@ export function ChatSideBarView({chats, setChats, isLoading, error, usersById}: 
                     </>
                 ) : (
                     <>
-                        {isLoading && <p>Загрузка...</p>}
-                        {error && <p>{error}</p>}
-                        {!isLoading && !error && chats.length === 0 && <p>Чатов пока нет</p>}
+                        {isLoading && <p className="sidebar-status">Загрузка...</p>}
+                        {error && <p className="sidebar-alert" role="alert">{error}</p>}
+                        {!isLoading && !error && chats.length === 0 && <p className="sidebar-empty">Чатов пока нет</p>}
 
                         {chats.map((chat) => (
                             <ChatListItemView
@@ -270,143 +289,80 @@ export function ChatSideBarView({chats, setChats, isLoading, error, usersById}: 
             </div>
 
             <div className="sidebar-actions">
-                {!isCreateMenuOpen && !isInviteFormOpen && !isDirectInviteFormOpen && (
-                <button
-                    style={{ width: "100%" }}
-                    onClick={() => setIsCreateMenuOpen(prev => !prev)}
-                >
-                    Создать чат
+                <button className="primary-button create-chat-trigger" onClick={() => setIsCreateMenuOpen(true)}>
+                    <span aria-hidden="true">＋</span> Создать чат
                 </button>
-                )} 
-
-                {isCreateMenuOpen && (
-                    <div>
-                        <button onClick={() => {
-                            setIsCreateMenuOpen(false);
-                            setIsInviteFormOpen(true);
-                        }}>
-                            По ссылке-приглашению
+            </div>
+            {(isCreateMenuOpen || isInviteFormOpen || isDirectInviteFormOpen) && (
+                <AppDialog title={isCreateMenuOpen ? "Создать чат" : isInviteFormOpen ? "Группа по ссылке" : "Группа с участниками"}
+                    onClose={closeCreateDialog}>
+                    {isCreateMenuOpen && <div className="creation-options">
+                        <p className="dialog-description">Выберите способ создания группы.</p>
+                        <button className="creation-option" onClick={() => { setIsCreateMenuOpen(false); setIsInviteFormOpen(true); }}>
+                            <span className="option-icon" aria-hidden="true">↗</span>
+                            <span><strong>По ссылке-приглашению</strong><small>Поделитесь ссылкой с участниками</small></span>
                         </button>
-
-                        <button
-                            onClick={() => {
-                                setIsCreateMenuOpen(false);
-                                setIsDirectInviteFormOpen(true);
-                            }}
-                            >
-                            Пригласить из личных чатов
+                        <button className="creation-option" onClick={() => { setIsCreateMenuOpen(false); setIsDirectInviteFormOpen(true); }}>
+                            <span className="option-icon" aria-hidden="true">＋</span>
+                            <span><strong>Выбрать участников</strong><small>Добавьте людей из личных чатов</small></span>
                         </button>
-                        <button onClick={() => {
-                            setIsCreateMenuOpen(false);
-                            setIsInviteFormOpen(false);
-                            setIsDirectInviteFormOpen(false);
-                        }}>
-                            Назад
-                        </button>
-                    </div>
-                )}
-                {isInviteFormOpen && (
-                    <div>
-                        {inviteLink ? (
-                            <>
-                                <p>Группа создана!</p>
-
-                                <input
-                                    value={inviteLink}
-                                    readOnly
-                                />
-
+                    </div>}
+                    {isInviteFormOpen && (inviteLink ?
+                        <div className="dialog-form">
+                            <p className="dialog-description">Группа создана. Скопируйте ссылку для приглашения.</p>
+                            <label>Ссылка<input value={inviteLink} readOnly onFocus={e => e.target.select()} /></label>
+                            <div className="dialog-actions">
                                 <button onClick={async () => {
-                                    await navigator.clipboard.writeText(inviteLink);
-                                    setIsCopied(true);
-                                }}>
-                                    {isCopied ? "Скопировано!" : "Копировать"}
-                                </button>
-
-                                <button onClick={() => {
-                                    setIsInviteFormOpen(false);
-                                    setGroupTitle("");
-                                    setInviteLink(null);
-                                    setIsCopied(false);
-                                }}>
-                                    Готово
-                                </button>
-                            </>
-                        ) : (
-                            <>
-                                <input
-                                    type="text"
-                                    placeholder="Название группы"
-                                    value={groupTitle}
-                                    onChange={(e) => setGroupTitle(e.target.value)}
-                                />
-
-                                <button
-                                    disabled={!groupTitle.trim() || isCreatingGroup}
-                                    onClick={handleCreateGroup}
-                                >
+                                    try { await navigator.clipboard.writeText(inviteLink); setIsCopied(true); }
+                                    catch { setCreationError("Не удалось скопировать ссылку. Выделите её вручную."); }
+                                }}>{isCopied ? "Скопировано" : "Копировать"}</button>
+                                <button className="primary-button" onClick={closeCreateDialog}>Готово</button>
+                            </div>
+                        </div> :
+                        <form className="dialog-form" onSubmit={e => { e.preventDefault(); handleCreateGroup(); }}>
+                            <p className="dialog-description">Назовите группу. После создания появится ссылка для приглашения.</p>
+                            <label>Название группы<input autoFocus value={groupTitle} onChange={e => setGroupTitle(e.target.value)} required /></label>
+                            <div className="dialog-actions">
+                                <button type="button" onClick={closeCreateDialog}>Отмена</button>
+                                <button className="primary-button" disabled={!groupTitle.trim() || isCreatingGroup}>
                                     {isCreatingGroup ? "Создание..." : "Создать"}
                                 </button>
-
-                                <button onClick={() => {
-                                    setIsInviteFormOpen(false);
-                                    setGroupTitle("");
-                                }}>
-                                    Отмена
-                                </button>
-                            </>
-                        )}
-                    </div>
-                )}
-                {isDirectInviteFormOpen && (
-                    <div>
-                        <h3>Пригласить участников</h3>
-                        <input
-                        type="text"
-                        placeholder="Название группы"
-                        value={directGroupTitle}
-                        onChange={(e) => setDirectGroupTitle(e.target.value)}
-                        />
-                        {directChats.map((chat) => {
-                        const otherUserId = chat.other_user_id;
-                        if (!otherUserId) return null;
-
-                        const otherUser = usersById[otherUserId];
-                        if (!otherUser) return null;
-                        return (
-                            <label key={otherUserId}>
-                            <input
-                                type="checkbox"
-                                checked={selectedUsers.includes(otherUserId)}
-                                onChange={(e) => {
-                                if (e.target.checked) {
-                                    setSelectedUsers((prev) => [...prev, otherUserId]);
-                                } else {
-                                    setSelectedUsers((prev) =>
-                                    prev.filter((id) => id !== otherUserId)
-                                    );
-                                }
-                                }}
-                            />
-                            {otherUser.name}
-                            </label>
-                        );
-                        
-                        })}
-                        <button
-                            disabled={!directGroupTitle.trim() || selectedUsers.length === 0}
-                            onClick={handleCreateDirectGroup}
-                        >
-                            Создать группу
-                        </button>
-                    </div>
+                            </div>
+                        </form>
                     )}
-            </div>
+                    {isDirectInviteFormOpen && <form className="dialog-form" onSubmit={e => { e.preventDefault(); handleCreateDirectGroup(); }}>
+                        <label>Название группы<input autoFocus value={directGroupTitle} onChange={e => setDirectGroupTitle(e.target.value)} required /></label>
+                        <fieldset className="participant-list">
+                            <legend>Участники</legend>
+                            {directChats.length === 0 && <p className="dialog-description">Пока нет личных чатов.</p>}
+                            {directChats.map(chat => {
+                                const id = chat.other_user_id;
+                                const person = id ? usersById[id] : null;
+                                if (!id || !person) return null;
+                                return <label className="participant-option" key={id}>
+                                    <input type="checkbox" checked={selectedUsers.includes(id)} onChange={e => {
+                                        const checked = e.target.checked;
+                                        setSelectedUsers(prev => checked ? [...prev, id] : prev.filter(item => item !== id));
+                                    }} />
+                                    <span>{person.name}</span>
+                                </label>;
+                            })}
+                        </fieldset>
+                        <div className="dialog-actions">
+                            <button type="button" onClick={closeCreateDialog}>Отмена</button>
+                            <button className="primary-button" disabled={!directGroupTitle.trim() || !selectedUsers.length || isCreatingGroup}>
+                                {isCreatingGroup ? "Создание..." : "Создать группу"}
+                            </button>
+                        </div>
+                    </form>}
+                    {creationError && <p className="form-error" role="alert">{creationError}</p>}
+                </AppDialog>
+            )}
             {chatMenu && <div className="context-menu" role="menu" style={{ position: "fixed", left: Math.max(8, Math.min(chatMenu.x, window.innerWidth - 200)), top: Math.max(8, Math.min(chatMenu.y, window.innerHeight - 100)) }}>
                 <button role="menuitem" className="danger" onClick={() => runChatAction("delete", chatMenu.chat)}>Удалить чат</button>
                 <button role="menuitem" onClick={() => runChatAction("clear", chatMenu.chat)}>Очистить историю</button>
             </div>}
-            {actionError && <p role="alert">{actionError}</p>}
+            {actionError && <p className="sidebar-alert" role="alert">{actionError}</p>}
             <footer className="sidebar-footer"><button onClick={() => setProfileOpen(true)}>{user?.name ?? "Профиль"}</button><button onClick={() => logout()}>Выйти</button></footer>
             {profileOpen && <OwnProfileModal onClose={() => setProfileOpen(false)} />}
             {selectedUser && (

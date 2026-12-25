@@ -23,8 +23,8 @@ export function OwnProfileModal({ onClose }: { onClose: () => void }) {
             <label>Имя<input value={name} onChange={e => setName(e.target.value)} required /></label>
             <label>Юзернейм<input value={username} onChange={e => setUsername(e.target.value)} required /></label>
             <label>Почта<input value={user?.email ?? ""} readOnly /></label>
-            {error && <p role="alert">{error}</p>}
-            <div><button type="button" onClick={onClose}>Закрыть</button> <button disabled={saving}>Сохранить</button></div>
+            {error && <p className="form-error" role="alert">{error}</p>}
+            <div><button type="button" onClick={onClose}>Закрыть</button> <button className="primary-button" disabled={saving}>Сохранить</button></div>
         </form>
     </div>;
 }

@@ -511,7 +511,7 @@ export function ChatPage() {
               </div>
             </div>
             {typingUser && (
-                <p style={{ margin: "4px 16px" }}>
+                <p className="typing-indicator">
                     {typingUser} печатает...
                 </p>
             )}
@@ -562,7 +562,7 @@ export function ChatPage() {
                         onChange={(e) => handleTyping(e.target.value)} required />
                 </div>
 
-                {sendError && <p style={{ color: 'red' }}>{sendError}</p>}
+                {sendError && <p className="send-error" role="alert">{sendError}</p>}
 
                 <button type="submit" disabled={isSubmitting}>
                 {isSubmitting ? 'Сохранение...' : editing ? 'Сохранить' : 'Отправить'}

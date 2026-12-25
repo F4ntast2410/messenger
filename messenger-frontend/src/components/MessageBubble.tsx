@@ -83,11 +83,7 @@ export function MessageBubble({
             </span>
 
 
-            <span style={{
-                fontSize: 11,
-                color: "#888",
-                marginLeft: 6
-            }}>
+            <span className="message-time">
                 {messageTime}{message.updated_at && !message.is_deleted ? " · изм." : ""}
             </span>
             {isOwn && (
