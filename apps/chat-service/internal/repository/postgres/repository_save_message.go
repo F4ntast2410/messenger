@@ -33,5 +33,9 @@ func (s *PostgresStorage) SaveMessage(ctx context.Context, msg *entity.Message) 
 	if checkAffected(result, "") != nil {
 		return customErrors.NotAffected
 	}
+	// A new message brings a hidden conversation back into the list.
+	if _, err := tx.ExecContext(ctx, `UPDATE chat_members SET is_hidden = FALSE WHERE chat_id = $1 AND is_hidden`, msg.ChatID); err != nil {
+		return err
+	}
 	return tx.Commit()
 }

@@ -10,6 +10,11 @@ import (
 )
 
 type ChatRepository interface {
+	RestoreChat(ctx context.Context, chatID, userID uuid.UUID) error
+	ChangeMessage(ctx context.Context, chatID, messageID, userID uuid.UUID, content *string) (*entity.Message, error)
+	ClearHistory(ctx context.Context, chatID, userID uuid.UUID) error
+	DeleteChatForUser(ctx context.Context, chatID, userID uuid.UUID) error
+	GetVisibleMessages(ctx context.Context, chatID, userID uuid.UUID, before *uuid.UUID, limit int) ([]entity.Message, error)
 	SaveMessage(ctx context.Context, msg *entity.Message) error
 	GetChatMemberIDs(ctx context.Context, chatID uuid.UUID) ([]uuid.UUID, error)
 	GetMessagesPaginated(ctx context.Context, chatID uuid.UUID, lastSeenID *uuid.UUID, limit int) ([]entity.Message, error)

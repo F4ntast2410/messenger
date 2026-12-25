@@ -9,17 +9,21 @@ import (
 type EventType string
 
 const (
-	EventNewMessage  EventType = "NEW_MESSAGE"
-	EventUserTyping  EventType = "USER_TYPING"
-	EventMessageRead EventType = "MESSAGE_READ"
+	EventNewMessage     EventType = "NEW_MESSAGE"
+	EventMessageChanged EventType = "MESSAGE_CHANGED"
+	EventUserTyping     EventType = "USER_TYPING"
+	EventMessageRead    EventType = "MESSAGE_READ"
 )
 
 type MessagePayload struct {
-	ID        uuid.UUID `json:"id"`
-	ChatID    uuid.UUID `json:"chat_id"`
-	SenderID  uuid.UUID `json:"sender_id"`
-	Content   string    `json:"content"`
-	CreatedAt time.Time `json:"created_at"`
+	ID        uuid.UUID  `json:"id"`
+	ChatID    uuid.UUID  `json:"chat_id"`
+	SenderID  uuid.UUID  `json:"sender_id"`
+	Content   string     `json:"content"`
+	CreatedAt time.Time  `json:"created_at"`
+	UpdatedAt *time.Time `json:"updated_at"`
+	ReplyToID *uuid.UUID `json:"reply_to_id"`
+	IsDeleted bool       `json:"is_deleted"`
 }
 
 type ChatEvent struct {

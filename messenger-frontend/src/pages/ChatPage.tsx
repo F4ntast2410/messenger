@@ -1,18 +1,26 @@
 import { useCallback, useEffect, useRef, useState, type SubmitEvent } from "react";
-import type { Message, MessageReadPayload } from "../api/types";
-import { getChatMembers, getMessages, markMessagesAsRead, sendMessage } from "../api/chats";
+import type { Message, MessageMenuPosition, MessageReadPayload, User } from "../api/types";
+import { getChatMembers, getMessages, markMessagesAsRead, sendMessage, editMessage, deleteMessage } from "../api/chats";
 import { getUserById } from "../api/users"
 import { useOutletContext, useParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { MessageBubble } from "../components/MessageBubble";
 import { useSocket } from "../context/WebSocketContext";
 import { isNewerMessage } from "../utils/chats";
+import { MessageContextMenu } from "../components/MessageContextMenu";
 
 type ReadQueue = {
     lastMarkedRead: string | null;
     pendingRead: string | null;
     isProcessing: boolean;
     processingRead: string | null;
+};
+type ChatOutletContext = {
+    onMessageSent: (msg: Message) => void;
+    onMessageChanged: () => void;
+    onMessageRead: (messageId: string, chatId: string) => void;
+    usersById: Record<string, User>;
+    loadUsers: (userIDs: string[]) => Promise<void>;
 };
 
 export function ChatPage() {
@@ -24,6 +32,8 @@ export function ChatPage() {
     const [isLoading, setIsLoading] = useState(true);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [content, setContent] = useState('');
+    const [replyTo, setReplyTo] = useState<Message | null>(null);
+    const [editing, setEditing] = useState<Message | null>(null);
     const { chatId } = useParams();
     const [typingUser, setTypingUser] = useState<string | null>(null);
 
@@ -47,8 +57,23 @@ export function ChatPage() {
     const { user } = useAuth();
     const ordered = [...messages].reverse();
 
-    const { onMessageSent } = useOutletContext<{ onMessageSent: (msg: Message) => void }>();
-    const { onMessageRead } = useOutletContext<{ onMessageRead: (messageId: string, chatId: string) => void}>();
+    const {
+        onMessageSent,
+        onMessageChanged,
+        onMessageRead,
+        usersById,
+        loadUsers
+    } = useOutletContext<ChatOutletContext>();
+    const [menuPosition, setMenuPosition] =
+    useState<MessageMenuPosition | null>(null);
+
+    useEffect(() => {
+        const senderIDs = [...new Set(
+            messages.map((message) => message.sender_id)
+        )];
+
+        loadUsers(senderIDs);
+    }, [messages, loadUsers]);
 
     function getReadQueue(chatId: string): ReadQueue {
         let queue = readQueues.current.get(chatId);
@@ -74,6 +99,10 @@ export function ChatPage() {
         setMessagesChatId(null);
         setError(null);
         setMessages([]);
+        setReplyTo(null);
+        setEditing(null);
+        setContent("");
+        setMenuPosition(null);
         setIsLoading(false);
         setHasMore(true);
         setIsLoadingMore(false);
@@ -156,6 +185,11 @@ export function ChatPage() {
                 );
 
                 setTypingUser(null);
+                return;
+            }
+            if (event.type === "MESSAGE_CHANGED") {
+                const changed = event.payload as Message;
+                setMessages(prev => prev.map(m => m.id === changed.id ? changed : m));
                 return;
             }
             if (event.type === "MESSAGE_READ") {
@@ -307,13 +341,22 @@ export function ChatPage() {
         setIsSubmitting(true);
 
         try {
-        const newMsg = await sendMessage(content, chatId);
+        if (editing) {
+            const updated = await editMessage(chatId, editing.id, content);
+            setMessages(prev => prev.map(m => m.id === updated.id ? updated : m));
+            setEditing(null);
+            setContent("");
+            onMessageChanged();
+            return;
+        }
+        const newMsg = await sendMessage(content, chatId, replyTo?.id);
+        setReplyTo(null);
         setMessages((prev) => [newMsg, ...prev]);
         setInitialReadMessageId(newMsg.id);
         onMessageSent(newMsg);
         setContent('');
         lastTypingSent.current = 0;
-        } catch (err) {
+        } catch {
             setSendError('Что-то пошло не так, попробуй ещё раз');
         } finally {
         setIsSubmitting(false);
@@ -330,7 +373,7 @@ export function ChatPage() {
                 return;
             }
             if(messagesChatId && messagesChatId === chatId) setMessages((prev) => [...prev, ...olderMessages]);
-            
+
         } catch (err) {
             console.error(err);
             setError('Ошибка при загрузке сообщений');
@@ -340,6 +383,8 @@ export function ChatPage() {
 
     }
     function handleScroll() {
+        setMenuPosition(null);
+
         const container = messagesContainerRef.current;
         if (!container || isLocatingInitialRead) return;
 
@@ -363,6 +408,10 @@ export function ChatPage() {
         },
         []
     );
+    function handleOpenMenu(messageId: string, x: number, y: number) {
+        setMenuPosition({ messageId, x, y });
+    }
+
     useEffect(() => {
         if(messagesChatId !== chatId || isLoading || isInitialPositioned || isLoadingMore) return;
         if (initialReadMessageId === null) {
@@ -404,25 +453,31 @@ export function ChatPage() {
     }, [messages, initialReadMessageId, isLoading, messagesChatId, chatId, isInitialPositioned, isLoadingMore, hasMore])
 
     return (
-        <div style={{ display: "flex", flexDirection: "column", height: "100vh" }}>
-            
+        <div className="chat-pane" style={{ display: "flex", flexDirection: "column", height: "100vh" }}>
+
             <div ref={messagesContainerRef} style={{ flex: 1, overflowY: "auto", padding: 16, minHeight: 24 }} onScroll={handleScroll}>
                 {isLoading && <p>Загрузка...</p>}
                 {error && <p>{error}</p>}
                 {ordered.map((m) => {
-                    const readBy = Object.entries(readCursors).filter(([userId, cursor]) => {
-                        return userId !== user?.id &&
-                            (cursor === m.id || isNewerMessage(cursor, m.id));
-                    }).length;
+                    const readers = Object.entries(readCursors)
+                        .filter(([userId, cursor]) =>
+                            userId !== user?.id &&
+                            (cursor === m.id || isNewerMessage(cursor, m.id))
+                        )
+                        .map(([userId]) => usersById[userId])
+                        .filter((reader) => reader !== undefined);
 
                     return (
                         <MessageBubble
                             key={m.id}
                             message={m}
                             isOwn={m.sender_id === user?.id}
-                            readBy={readBy}
+                            readers={readers}
                             onVisible={handleMessageVisible}
                             rootRef={messagesContainerRef}
+                            replyText={m.reply_to_id ? messages.find(item => item.id === m.reply_to_id)?.content ?? "Сообщение" : null}
+                            senderName={usersById[m.sender_id]?.name ?? "Неизвестный пользователь"}
+                            onOpenMenu={handleOpenMenu}
                         />
                     );
                 })}
@@ -432,7 +487,47 @@ export function ChatPage() {
                     {typingUser} печатает...
                 </p>
             )}
-            <form onSubmit={handleSubmit}>
+            {menuPosition && (() => {
+                const message = messages.find(
+                    (m) => m.id === menuPosition.messageId
+                );
+
+                if (!message) return null;
+
+                const readers = Object.entries(readCursors)
+                    .filter(([userId, cursor]) =>
+                        userId !== user?.id &&
+                        (cursor === message.id || isNewerMessage(cursor, message.id))
+                    )
+                    .map(([userId]) => usersById[userId])
+                    .filter((reader): reader is User => reader !== undefined);
+
+                return (
+                    <MessageContextMenu
+                        message={message}
+                        isOwn={message.sender_id === user?.id}
+                        readers={readers}
+                        position={menuPosition}
+                        onClose={() => setMenuPosition(null)}
+                        onReply={() => { setEditing(null); setReplyTo(message); setMenuPosition(null); }}
+                        onEdit={() => { setReplyTo(null); setEditing(message); setContent(message.content); setMenuPosition(null); }}
+                        onDelete={async () => {
+                            setMenuPosition(null);
+                            if (!window.confirm("Удалить сообщение?")) return;
+                            try {
+                                const updated = await deleteMessage(message.chat_id, message.id);
+                                setMessages(prev => prev.map(m => m.id === updated.id ? updated : m));
+                                onMessageChanged();
+                            } catch { setSendError("Не удалось удалить сообщение"); }
+                        }}
+                    />
+                );
+            })()}
+            <form className="message-form" onSubmit={handleSubmit}>
+                {(replyTo || editing) && <div className="compose-preview">
+                    <span>{editing ? "Редактирование" : "Ответ"} · {(editing ?? replyTo)?.content}</span>
+                    <button type="button" onClick={() => { setReplyTo(null); setEditing(null); if (editing) setContent(""); }}>Отмена</button>
+                </div>}
                 <div>
                 <label htmlFor="message-form-text">Введите сообщение...</label>
                 <input id="message-form-text" type="text" value={content}
@@ -442,7 +537,7 @@ export function ChatPage() {
                 {sendError && <p style={{ color: 'red' }}>{sendError}</p>}
 
                 <button type="submit" disabled={isSubmitting}>
-                {isSubmitting ? 'Отправка...' : 'Отправить'}
+                {isSubmitting ? 'Сохранение...' : editing ? 'Сохранить' : 'Отправить'}
                 </button>
             </form>
         </div>

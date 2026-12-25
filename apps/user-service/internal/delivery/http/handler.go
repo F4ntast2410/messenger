@@ -9,6 +9,7 @@ import (
 )
 
 type Usecase interface {
+	UpdateProfile(ctx context.Context, userID uuid.UUID, name, username string) (*entity.User, error)
 	ValidateSession(ctx context.Context, sessionID string) (*entity.UserSession, error)
 	LoginUser(ctx context.Context, email string, password string) (*entity.LoginResult, error)
 	RegisterUser(ctx context.Context, email string, username string, name string, password string) error

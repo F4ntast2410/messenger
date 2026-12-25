@@ -27,6 +27,7 @@ export interface SearchUserResult {
   username: string;
 }
 
+
 export interface Message {
   id: string;
   chat_id: string;
@@ -38,7 +39,7 @@ export interface Message {
   is_deleted: boolean;
 }
 
-export type EventType = 'NEW_MESSAGE' | 'USER_TYPING' | 'MESSAGE_READ';
+export type EventType = 'NEW_MESSAGE' | 'USER_TYPING' | 'MESSAGE_READ' | 'MESSAGE_CHANGED';
 
 export interface ChatEvent {
   type: EventType;
@@ -64,6 +65,12 @@ export interface ChatInviteInfo {
   title: string;
   members_count: number;
 }
-export interface CreateGroupChatResponse {
+export interface CreateChatResponse {
   chat_id: string;
 }
+
+export type MessageMenuPosition = {
+    messageId: string;
+    x: number;
+    y: number;
+};

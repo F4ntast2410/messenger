@@ -37,7 +37,12 @@ func (h *Handler) HandleGetMessagesPaginated(w http.ResponseWriter, r *http.Requ
 		}
 		beforeID = &parsedUUID
 	}
-	messages, err := h.ChatService.GetMessagesPaginated(r.Context(), chatID, beforeID, limit)
+	userID, err := uuid.Parse(r.Header.Get("X-User-ID"))
+	if err != nil {
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
+	messages, err := h.ChatService.GetVisibleMessages(r.Context(), chatID, userID, beforeID, limit)
 	if err != nil {
 		h.Logger.Error("failed to get messages", slog.String("error", err.Error()))
 		http.Error(w, "Не удалось получить сообщения", http.StatusInternalServerError)

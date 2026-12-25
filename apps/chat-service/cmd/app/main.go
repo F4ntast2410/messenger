@@ -76,6 +76,10 @@ func main() {
 
 	mux := http.NewServeMux()
 
+	mux.HandleFunc("PUT /api/v1/chats/{id}/messages/{messageId}", h.HandleChangeMessage)
+	mux.HandleFunc("DELETE /api/v1/chats/{id}/messages/{messageId}", h.HandleChangeMessage)
+	mux.HandleFunc("DELETE /api/v1/chats/{id}/history", h.HandleChatAction)
+	mux.HandleFunc("DELETE /api/v1/chats/{id}", h.HandleChatAction)
 	mux.HandleFunc("POST /api/v1/chats/{id}/messages", h.HandleSendMessage)
 	mux.HandleFunc("GET /api/v1/chats/{id}/messages", h.HandleGetMessagesPaginated)
 	mux.HandleFunc("POST /api/v1/chats", h.HandleCreateChat)

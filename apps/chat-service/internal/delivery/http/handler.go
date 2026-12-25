@@ -9,6 +9,10 @@ import (
 )
 
 type ChatService interface {
+	GetVisibleMessages(ctx context.Context, chatID, userID uuid.UUID, before *uuid.UUID, limit int) ([]entity.Message, error)
+	ChangeMessage(ctx context.Context, chatID, messageID, userID uuid.UUID, content *string) (*entity.Message, error)
+	ClearHistory(ctx context.Context, chatID, userID uuid.UUID) error
+	DeleteChatForUser(ctx context.Context, chatID, userID uuid.UUID) error
 	JoinToChat(ctx context.Context, inviteToken string, userID uuid.UUID) error
 	CreateChat(ctx context.Context, chatType string, title *string, userID uuid.UUID, userIDs []uuid.UUID) (uuid.UUID, error)
 	SendMessage(ctx context.Context, chatID, senderID uuid.UUID, replyID *uuid.UUID, content string) (*entity.Message, error)

@@ -25,7 +25,8 @@ func (s *PostgresStorage) GetUsersChats(ctx context.Context, userID uuid.UUID) (
 	(
 		SELECT m.content, m.created_at, m.updated_at, m.sender_id, m.id
 		FROM messages m 
-		WHERE m.chat_id = cm.chat_id 
+		WHERE m.chat_id = cm.chat_id AND NOT m.is_deleted
+          AND (cm.cleared_at IS NULL OR m.created_at > cm.cleared_at)
 		ORDER BY m.created_at DESC 
 		LIMIT 1
 	) last_msg ON true 
@@ -34,7 +35,7 @@ func (s *PostgresStorage) GetUsersChats(ctx context.Context, userID uuid.UUID) (
 	(
 		SELECT COUNT(m.id) AS cnt
 		FROM messages m 
-		WHERE m.chat_id = cm.chat_id AND (cm.last_read_message_id IS NULL OR m.id > cm.last_read_message_id) AND m.sender_id <> cm.user_id
+		WHERE m.chat_id = cm.chat_id AND NOT m.is_deleted AND (cm.cleared_at IS NULL OR m.created_at > cm.cleared_at) AND (cm.last_read_message_id IS NULL OR m.id > cm.last_read_message_id) AND m.sender_id <> cm.user_id
 	) msg_cnt ON true
 	LEFT JOIN LATERAL (
 		SELECT cm2.last_read_message_id
@@ -45,7 +46,7 @@ func (s *PostgresStorage) GetUsersChats(ctx context.Context, userID uuid.UUID) (
 		ORDER BY cm2.last_read_message_id DESC
 		LIMIT 1
 	) read_cursor ON true 
-	WHERE cm.user_id = $1
+	WHERE cm.user_id = $1 AND NOT cm.is_hidden
 	ORDER BY last_msg.created_at DESC NULLS LAST`
 	chatSummary := make([]pgmodel.ChatSummary, 0, 16)
 	err := s.DB.SelectContext(ctx, &chatSummary, query, userID)

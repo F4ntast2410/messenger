@@ -24,6 +24,7 @@ func NewUsecase(authRepo AuthRepository, userRepo UserRepository) *UsecaseImpl {
 }
 
 type UserRepository interface {
+	UpdateProfile(ctx context.Context, userID uuid.UUID, name, username string) error
 	RegisterUser(ctx context.Context, email string, username string, passwordHash string, name string) error
 	UserExists(ctx context.Context, email, username string) (bool, error)
 	GetUserByEmail(ctx context.Context, email string) (*entity.User, error)

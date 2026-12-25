@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { Outlet } from "react-router-dom";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Outlet, useMatch } from "react-router-dom";
 import { getChats } from "../api/chats";
 import type { ChatListItem, Message } from "../api/types";
 import { WebSocketProvider } from "../context/WebSocketContext";
@@ -9,6 +9,7 @@ import { getUsersByIDs } from "../api/users";
 import type { User } from "../api/types";
 
 export function ChatsPage() {
+    const isChatList = useMatch("/chats");
     const [chats, setChats] = useState<ChatListItem[]>([]);
     const [error, setError] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState(true);
@@ -34,17 +35,8 @@ export function ChatsPage() {
             return prev;
         });
     }
-    useEffect(() => {
-        const userIDs = [
-            ...new Set(
-                chats.flatMap((chat) => [
-                    chat.msg_sender_id,
-                    chat.other_user_id,
-                ]).filter((id): id is string => id !== null)
-            ),
-        ];
-
-        const missingIDs = userIDs.filter(
+    const loadUsers = useCallback(async (userIDs: string[]) => {
+        const missingIDs = [...new Set(userIDs)].filter(
             (id) => !requestedUserIDs.current.has(id)
         );
 
@@ -52,30 +44,38 @@ export function ChatsPage() {
 
         missingIDs.forEach((id) => requestedUserIDs.current.add(id));
 
-        getUsersByIDs(missingIDs)
-            .then((users) => {
-                setUsersById((prev) => {
-                    const updated = { ...prev };
+        try {
+            const users = await getUsersByIDs(missingIDs);
 
-                    users.forEach((user) => {
-                        updated[user.id] = user;
-                    });
+            setUsersById((prev) => {
+                const updated = { ...prev };
 
-                    return updated;
+                users.forEach((user) => {
+                    updated[user.id] = user;
                 });
-            })
-            .catch((err) => {
-                missingIDs.forEach((id) => requestedUserIDs.current.delete(id));
-                console.error("Ошибка при загрузке пользователей:", err);
+
+                return updated;
             });
-    }, [chats]);
+        } catch (err) {
+            missingIDs.forEach((id) => requestedUserIDs.current.delete(id));
+            console.error("Ошибка при загрузке пользователей:", err);
+        }
+    }, []);
+    useEffect(() => {
+        const userIDs = chats.flatMap((chat) => [
+            chat.msg_sender_id,
+            chat.other_user_id,
+        ]).filter((id): id is string => id !== null);
+
+        loadUsers(userIDs);
+    }, [chats, loadUsers]);
     useEffect(() => {
         (async () => {
             setIsLoading(true);
             try {
                 const chatList = await getChats();
                 setChats(chatList);
-            } catch(err) {
+            } catch {
                 setError('Ошибка при загрузке списка чатов');
             } finally {
                 setIsLoading(false);
@@ -84,8 +84,17 @@ export function ChatsPage() {
         })();
 
     }, [])
+
+    useEffect(() => {
+        // Hidden chats may receive a new message while outside the socket subscription.
+        const timer = window.setInterval(() => {
+            if (document.visibilityState === "visible") getChats().then(setChats).catch(() => {});
+        }, 30000);
+        return () => window.clearInterval(timer);
+    }, []);
+
     return (
-        <div style={{ display: "flex", height: "100vh" }}>
+        <div className="messenger-layout" style={{ display: "flex", height: "100vh" }}>
             <WebSocketProvider chatIds={chats.map((c) => c.chat_id)}>
                 <ChatSideBarView
                     chats={chats}
@@ -96,7 +105,11 @@ export function ChatsPage() {
                 />
 
                 <main style={{ flex: 1 }}>
-                    <Outlet context={{ onMessageSent, onMessageRead }} />
+                    {isChatList ? <div className="welcome">
+                        <span className="welcome-mark">桜</span>
+                        <h1>Сакура</h1>
+                        <p>Выберите чат, чтобы начать общение</p>
+                    </div> : <Outlet context={{ onMessageSent, onMessageRead, usersById, loadUsers, onMessageChanged: () => getChats().then(setChats).catch(() => {}) }} />}
                 </main>
             </WebSocketProvider>
         </div>

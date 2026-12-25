@@ -17,6 +17,9 @@ func ToPayload(m *entity.Message) pubsub.MessagePayload {
 		SenderID:  m.SenderID,
 		Content:   m.Content,
 		CreatedAt: m.CreatedAt,
+		UpdatedAt: m.UpdatedAt,
+		ReplyToID: m.ReplyToID,
+		IsDeleted: m.IsDeleted,
 	}
 }
 func (s *ChatService) SendMessage(ctx context.Context, chatID, senderID uuid.UUID, replyID *uuid.UUID, content string) (*entity.Message, error) {

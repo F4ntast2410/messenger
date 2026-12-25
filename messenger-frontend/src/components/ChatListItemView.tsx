@@ -5,12 +5,13 @@ interface ChatListItemProps {
     chat: ChatListItem;
     usersById: Record<string, User>;
     userId: string | undefined;
+    onMenu: (chat: ChatListItem, x: number, y: number) => void;
 }
 
-export function ChatListItemView({ chat, usersById, userId }: ChatListItemProps) {
+export function ChatListItemView({ chat, usersById, userId, onMenu }: ChatListItemProps) {
 
     return (
-        <Link to={`/chats/${chat.chat_id}`}
+        <Link className="chat-list-item" onContextMenu={e => { e.preventDefault(); onMenu(chat, e.clientX, e.clientY); }} to={`/chats/${chat.chat_id}`}
               style={{ display: "block", padding: 12, textDecoration: "none", color: "inherit" }}>
             <strong>
                 {chat.chat_type === "direct"

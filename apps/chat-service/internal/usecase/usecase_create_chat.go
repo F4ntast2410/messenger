@@ -29,7 +29,10 @@ func (s *ChatService) CreateChat(ctx context.Context, chatType string, title *st
 			return uuid.Nil, err
 		}
 		if chatID != uuid.Nil {
-			return chatID, customErrors.DirectChatExist
+			if err := s.repo.RestoreChat(ctx, chatID, userID); err != nil {
+				return uuid.Nil, err
+			}
+			return chatID, nil
 		}
 		return s.repo.CreateChat(ctx, nil, chatType, userIDs)
 	case chatType == "group":

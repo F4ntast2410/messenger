@@ -62,7 +62,7 @@ func TestChatService_GetMessagesPaginated_Success(t *testing.T) {
 	fakeRepo := FakeChatRepository{GetMessagesPaginatedFunc: func(ctx context.Context, chatID uuid.UUID, lastSeenID *uuid.UUID, limit int) ([]entity.Message, error) {
 		return messages, nil
 	}}
-	chatService := NewChatService(&fakeRepo, nil)
+	chatService := NewChatService(&fakeRepo, nil, nil)
 	tests := []struct {
 		name       string
 		chatID     uuid.UUID
@@ -100,4 +100,25 @@ func TestChatService_GetMessagesPaginated_Success(t *testing.T) {
 
 func (r *FakeChatRepository) GetChatMembers(ctx context.Context, chatID uuid.UUID, requestorID uuid.UUID) ([]entity.ChatMember, error) {
 	return r.GetChatMembersFunc(ctx, chatID, requestorID)
+}
+
+func (r *FakeChatRepository) ChangeMessage(ctx context.Context, chatID, messageID, userID uuid.UUID, content *string) (*entity.Message, error) {
+	panic("not implemented in fake")
+}
+func (r *FakeChatRepository) ClearHistory(ctx context.Context, chatID, userID uuid.UUID) error {
+	panic("not implemented in fake")
+}
+func (r *FakeChatRepository) DeleteChatForUser(ctx context.Context, chatID, userID uuid.UUID) error {
+	panic("not implemented in fake")
+}
+func (r *FakeChatRepository) GetVisibleMessages(ctx context.Context, chatID, userID uuid.UUID, before *uuid.UUID, limit int) ([]entity.Message, error) {
+	panic("not implemented in fake")
+}
+
+func (r *FakeChatRepository) GetChatInviteInfo(ctx context.Context, chatID uuid.UUID) (*entity.ChatInviteInfo, error) {
+	panic("not implemented in fake")
+}
+
+func (r *FakeChatRepository) RestoreChat(ctx context.Context, chatID, userID uuid.UUID) error {
+	panic("not implemented in fake")
 }

@@ -1,0 +1,82 @@
+
+:root {
+  font-family: Inter, "Segoe UI", "Noto Sans", sans-serif;
+  color: #342d39;
+  background: #f9f2f1;
+  --surface: #fffaf8;
+  --panel: #fffdfb;
+  --ink: #342d39;
+  --muted: #756a78;
+  --line: #e8d8dc;
+  --accent: #a63e63;
+  --soft: #f5dce5;
+  --bubble: #fffaf8;
+  --own: #f4d5e0;
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --surface: #28232e;
+  --panel: #302936;
+  --ink: #f4e8ee;
+  --muted: #bfadb9;
+  --line: #493c4b;
+  --accent: #f0a5c1;
+  --soft: #503447;
+  --bubble: #352e3c;
+  --own: #513647;
+  color: var(--ink);
+  background: #211d27;
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 320px; }
+button, input, textarea { font: inherit; }
+button { cursor: pointer; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; }
+button:hover { background: var(--soft); }
+button:disabled { opacity: .55; cursor: default; }
+input, textarea { color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; max-width: 100%; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.messenger-layout { background: var(--surface); color: var(--ink); overflow: hidden; }
+.messenger-layout > aside { width: clamp(240px, 26vw, 340px) !important; flex-shrink: 0; background: var(--panel); border-color: var(--line) !important; }
+.messenger-layout > main { min-width: 0; background: var(--surface) url('/fuji.svg') center bottom / min(850px, 95%) auto no-repeat; }
+.sidebar-header, .sidebar-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 16px; }
+.sidebar-header, .sidebar-footer { border-bottom: 1px solid var(--line); }
+.sidebar-footer { border-top: 1px solid var(--line); border-bottom: 0; }
+.brand { display: flex; align-items: center; gap: 10px; font-size: 21px; font-weight: 700; letter-spacing: -.04em; }
+.brand-mark { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 14px; background: var(--soft); color: var(--accent); font-size: 25px; }
+.brand small { display: block; font-size: 10px; color: var(--muted); font-weight: 500; letter-spacing: .12em; text-transform: uppercase; }
+.chat-list-item { margin: 3px 8px; border-radius: 12px; overflow: hidden; }
+.chat-list-item:hover { background: var(--soft); }
+.chat-list-item div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 13px; }
+.chat-pane { color: var(--ink); }
+.message-bubble { display: inline-block; max-width: min(75%, 650px); overflow-wrap: anywhere; white-space: pre-wrap; background: var(--bubble); border: 1px solid var(--line); padding: 9px 13px; border-radius: 15px 15px 15px 4px; box-shadow: 0 2px 6px #3824370a; }
+.message-bubble.own { background: var(--own); border-radius: 15px 15px 4px 15px; }
+.reply-quote, .compose-preview { color: var(--muted); border-left: 3px solid var(--accent); padding: 5px 10px; overflow: hidden; text-overflow: ellipsis; }
+.message-form { background: var(--panel); border-top: 1px solid var(--line); padding: 12px 16px; display: flex; align-items: end; gap: 10px; flex-wrap: wrap; }
+.message-form > div:not(.compose-preview) { flex: 1; min-width: 140px; }
+.message-form label { display: none; }
+.message-form input { width: 100%; }
+.message-form > button { background: var(--accent); color: var(--panel); }
+.compose-preview { width: 100%; display: flex; align-items: center; justify-content: space-between; }
+.context-menu { width: 190px; z-index: 10000; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; padding: 6px; box-shadow: 0 8px 28px #24152530; }
+.context-menu button { display: block; width: 100%; border: 0; text-align: left; background: transparent; }
+.context-menu button:hover { background: var(--soft); }
+.context-menu .danger { color: var(--accent); }
+.context-menu details { padding: 8px; font-size: 13px; }
+@media (max-width: 600px) {
+  .messenger-layout > aside { width: 36% !important; min-width: 120px; }
+  .sidebar-header, .sidebar-footer { padding: 8px; flex-wrap: wrap; }
+  .brand { font-size: 16px; }
+  .brand-mark { width: 28px; height: 28px; font-size: 18px; }
+  .message-bubble { max-width: 90%; }
+}
+
+.modal-backdrop { position: fixed; inset: 0; z-index: 10001; display: grid; place-items: center; background: #21172280; }
+.profile-form { width: min(390px, 92vw); display: grid; gap: 12px; background: var(--panel); color: var(--ink); padding: 24px; border-radius: 18px; border: 1px solid var(--line); }
+.profile-form h2 { margin: 0; }
+.profile-form label { display: grid; gap: 4px; color: var(--muted); }
+
+.welcome { height: 100%; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; padding-bottom: 12vh; color: var(--muted); }
+.welcome h1 { margin: 12px 0 0; color: var(--ink); font-size: clamp(32px, 5vw, 56px); letter-spacing: -.05em; }
+.welcome p { margin: 6px 12px; }
+.welcome-mark { font-size: 34px; color: var(--accent); background: var(--soft); border-radius: 22px; padding: 8px 18px; }

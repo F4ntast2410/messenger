@@ -70,6 +70,7 @@ func main() {
 
 	mux := http.NewServeMux()
 
+	mux.HandleFunc("PUT /api/v1/users/me", userHandler.UpdateProfileHandler)
 	mux.HandleFunc("GET /api/v1/users/me", userHandler.GetUserHandler)
 	mux.HandleFunc("POST /api/v1/users/login", userHandler.LoginUserHandler)
 	mux.HandleFunc("POST /api/v1/users/logout", userHandler.LogoutUserHandler)
