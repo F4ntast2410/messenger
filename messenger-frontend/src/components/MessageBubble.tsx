@@ -1,9 +1,11 @@
 import { useEffect, useRef, type RefObject } from "react";
 import type { Message, User } from "../api/types";
+import { MessageStatus } from "./MessageStatus";
 
 interface MessageBubbleProps {
     message: Message;
     isOwn: boolean;
+    isGroup: boolean;
     onVisible: (messageId: string, isVisible: boolean) => void;
     rootRef: RefObject<HTMLDivElement | null>;
     senderName: string;
@@ -12,88 +14,34 @@ interface MessageBubbleProps {
     onOpenMenu: (messageId: string, x: number, y: number) => void;
 }
 
-export function MessageBubble({
-    message,
-    isOwn,
-    onVisible,
-    rootRef,
-    senderName,
-    replyText,
-    readers,
-    onOpenMenu
-}: MessageBubbleProps) {
-    const bubbleRef = useRef<HTMLDivElement | null>(null);
-    const messageTime = new Date(message.created_at).toLocaleTimeString(
-        "ru-RU",
-        {
-            hour: "2-digit",
-            minute: "2-digit"
-        }
-    );
+export function MessageBubble({ message, isOwn, isGroup, onVisible, rootRef, senderName, replyText, readers, onOpenMenu }: MessageBubbleProps) {
+    const bubbleRef = useRef<HTMLDivElement>(null);
+    const date = new Date(message.created_at);
+    const time = Number.isNaN(date.getTime()) ? "" : date.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
 
     useEffect(() => {
-        if (isOwn) return;
-
-        const element = bubbleRef.current;
-        if (!element) return;
-
-        const observer = new IntersectionObserver(
-            ([entry]) => {
-                onVisible(
-                    message.id,
-                    entry.isIntersecting && entry.intersectionRatio >= 0.5
-                );
-            },
-            {
-                root: rootRef.current,
-                threshold: 0.5,
-            }
-        );
-
-        observer.observe(element);
-
+        if (isOwn || !bubbleRef.current) return;
+        const observer = new IntersectionObserver(([entry]) => {
+            onVisible(message.id, entry.isIntersecting && entry.intersectionRatio >= 0.5);
+        }, { root: rootRef.current, threshold: 0.5 });
+        observer.observe(bubbleRef.current);
         return () => observer.disconnect();
     }, [message.id, isOwn, onVisible, rootRef]);
 
-    return (
-        <div
-            ref={bubbleRef}
-            data-message-id={message.id}
-            style={{
-                textAlign: isOwn ? "right" : "left",
-                marginBottom: 15
-            }}
-        >
-
-            {!isOwn && (
-                <div style={{ fontSize: 12, marginBottom: 4 }}>
-                    {senderName}
+    if (message.is_deleted) return null;
+    return <div ref={bubbleRef} data-message-id={message.id} className={"message-row" + (isOwn ? " own" : "")}>
+        <div className="message-content">
+            {!isOwn && <div className="message-sender">{senderName}</div>}
+            <div className={"message-bubble" + (isOwn ? " own" : "")}
+                onContextMenu={e => { e.preventDefault(); onOpenMenu(message.id, e.clientX, e.clientY); }}>
+                {replyText && <div className="reply-quote">{replyText}</div>}
+                <div className="message-body">{message.content}</div>
+                <div className="message-meta">
+                    {message.updated_at && <span className="edited-label" title="Сообщение изменено">изм.</span>}
+                    <time dateTime={message.created_at} title={date.toLocaleString("ru-RU")}>{time}</time>
+                    {isOwn && <MessageStatus read={readers.length > 0} group={isGroup} />}
                 </div>
-            )}
-            {replyText && <div className="reply-quote">{replyText}</div>}
-            <span className={isOwn ? "message-bubble own" : "message-bubble"}
-                 onContextMenu={(e) => {
-                    e.preventDefault();
-                    onOpenMenu(message.id, e.clientX, e.clientY);
-                }}
-            >
-                {message.is_deleted
-                    ? "Сообщение удалено"
-                    : message.content}
-            </span>
-
-
-            <span className="message-time">
-                {messageTime}{message.updated_at && !message.is_deleted ? " · изм." : ""}
-            </span>
-            {isOwn && (
-                <span style={{
-                    color: readers.length > 0 ? "#2697E8" : "#888",
-                    fontSize: 12
-                }}>
-                    {readers.length > 0 ? "✓✓" : "✓"}
-                </span>
-            )}
+            </div>
         </div>
-    );
+    </div>;
 }

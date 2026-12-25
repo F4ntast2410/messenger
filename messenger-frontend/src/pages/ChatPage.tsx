@@ -8,6 +8,7 @@ import { MessageBubble } from "../components/MessageBubble";
 import { useSocket } from "../context/WebSocketContext";
 import { isNewerMessage } from "../utils/chats";
 import { MessageContextMenu } from "../components/MessageContextMenu";
+import { DeleteMessageDialog } from "../components/DeleteMessageDialog";
 
 type ReadQueue = {
     lastMarkedRead: string | null;
@@ -67,6 +68,9 @@ export function ChatPage() {
         usersById,
         loadUsers
     } = useOutletContext<ChatOutletContext>();
+    const [deleteTarget, setDeleteTarget] = useState<Message | null>(null);
+    const [deletePending, setDeletePending] = useState(false);
+    const [deleteError, setDeleteError] = useState("");
     const [menuPosition, setMenuPosition] =
     useState<MessageMenuPosition | null>(null);
 
@@ -107,6 +111,8 @@ export function ChatPage() {
         setEditing(null);
         setContent("");
         setMenuPosition(null);
+        setDeleteTarget(null);
+        setDeleteError("");
         setIsLoading(false);
         setHasMore(true);
         setIsLoadingMore(false);
@@ -193,7 +199,14 @@ export function ChatPage() {
             }
             if (event.type === "MESSAGE_CHANGED") {
                 const changed = event.payload as Message;
-                setMessages(prev => prev.map(m => m.id === changed.id ? changed : m));
+                setMessages(prev => changed.is_deleted
+                    ? prev.filter(m => m.id !== changed.id)
+                    : prev.map(m => m.id === changed.id ? changed : m));
+                if (changed.is_deleted) {
+                    setDeleteTarget(prev => prev?.id === changed.id ? null : prev);
+                    setReplyTo(prev => prev?.id === changed.id ? null : prev);
+                    setEditing(prev => prev?.id === changed.id ? null : prev);
+                }
                 return;
             }
             if (event.type === "MESSAGE_READ") {
@@ -458,6 +471,21 @@ export function ChatPage() {
         }
     }, [messages, initialReadMessageId, isLoading, messagesChatId, chatId, isInitialPositioned, isLoadingMore, hasMore])
 
+    async function confirmDeleteMessage() {
+        if (!deleteTarget || deletePending) return;
+        setDeletePending(true);
+        setDeleteError("");
+        try {
+            await deleteMessage(deleteTarget.chat_id, deleteTarget.id);
+            setMessages(prev => prev.filter(m => m.id !== deleteTarget.id));
+            setReplyTo(prev => prev?.id === deleteTarget.id ? null : prev);
+            if (editing?.id === deleteTarget.id) { setEditing(null); setContent(""); }
+            setDeleteTarget(null);
+            onMessageChanged();
+        } catch { setDeleteError("Не удалось удалить сообщение. Попробуйте ещё раз."); }
+        finally { setDeletePending(false); }
+    }
+
     const latestId = messages[0]?.id;
     useLayoutEffect(() => {
         const viewport = messagesContainerRef.current;
@@ -499,9 +527,10 @@ export function ChatPage() {
                             message={m}
                             isOwn={m.sender_id === user?.id}
                             readers={readers}
+                            isGroup={currentChat?.chat_type !== "direct"}
                             onVisible={handleMessageVisible}
                             rootRef={messagesContainerRef}
-                            replyText={m.reply_to_id ? messages.find(item => item.id === m.reply_to_id)?.content ?? "Сообщение" : null}
+                            replyText={m.reply_to_id ? messages.find(item => item.id === m.reply_to_id)?.content ?? "Сообщение недоступно" : null}
                             senderName={usersById[m.sender_id]?.name ?? "Неизвестный пользователь"}
                             onOpenMenu={handleOpenMenu}
                         />
@@ -539,18 +568,16 @@ export function ChatPage() {
                         onClose={() => setMenuPosition(null)}
                         onReply={() => { setEditing(null); setReplyTo(message); setMenuPosition(null); }}
                         onEdit={() => { setReplyTo(null); setEditing(message); setContent(message.content); setMenuPosition(null); }}
-                        onDelete={async () => {
+                        onDelete={() => {
                             setMenuPosition(null);
-                            if (!window.confirm("Удалить сообщение?")) return;
-                            try {
-                                const updated = await deleteMessage(message.chat_id, message.id);
-                                setMessages(prev => prev.map(m => m.id === updated.id ? updated : m));
-                                onMessageChanged();
-                            } catch { setSendError("Не удалось удалить сообщение"); }
+                            setDeleteError("");
+                            setDeleteTarget(message);
                         }}
                     />
                 );
             })()}
+            {deleteTarget && <DeleteMessageDialog pending={deletePending} error={deleteError}
+                onClose={() => setDeleteTarget(null)} onConfirm={confirmDeleteMessage} />}
             <form className="message-form" onSubmit={handleSubmit}>
                 {(replyTo || editing) && <div className="compose-preview">
                     <span>{editing ? "Редактирование" : "Ответ"} · {(editing ?? replyTo)?.content}</span>
